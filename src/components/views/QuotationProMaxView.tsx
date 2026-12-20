@@ -25,9 +25,11 @@ import {
   Search,
   Send,
   Settings2,
+  ShieldCheck,
   Trash2,
   Truck,
   Wallet,
+  Wrench,
 } from 'lucide-react';
 import {
   DEVELOPER_CREDIT,
@@ -36,7 +38,15 @@ import {
   STUDIO_ASSETS,
 } from '../../data/studioDefaults';
 import { publishSharedQuote, syncSharedQuoteStatuses } from '../../lib/firebase';
-import type { ProductMediaItem, QuotationProDoc, QuotationProItem, StudioDatabase } from '../../types/studio';
+import type {
+  DeliveryScheduleItem,
+  ProductMediaItem,
+  QuotationProDoc,
+  QuotationProItem,
+  StudioDatabase,
+  WarrantyRecord,
+  WorkshopTicket,
+} from '../../types/studio';
 
 interface QuotationProMaxViewProps {
   db: StudioDatabase;
@@ -366,6 +376,108 @@ export function QuotationProMaxView({ db, onUpdateDb, onNotify }: QuotationProMa
       onNotify(`تم التحويل لفاتورة ${converted.quoteNumber} وخصم ${deductedCount} أصناف من المخزون تلقائياً.`, 'success');
     } else {
       onNotify(`تم التحويل إلى فاتورة مبيعات رسمية رقم ${converted.quoteNumber}.`, 'success');
+    }
+  };
+
+  const handleCreateFullSalesCycle = () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const nextYear = new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10);
+    const primaryItem = doc.items[0];
+    const deviceSummary =
+      doc.items.length > 1
+        ? `${primaryItem?.nameAr || 'مضخة / منظومة'} (+${doc.items.length - 1} بند)`
+        : primaryItem?.nameAr || 'مضخة / منظومة جنة الحارث';
+    const refNo = doc.quoteNumber;
+    const nowIso = new Date().toISOString();
+
+    let addedParts: string[] = [];
+    onUpdateDb((prev) => {
+      const hasTicket = (prev.workshopTickets || []).some((t) => t.notes?.includes(refNo));
+      const hasDelivery = (prev.deliveries || []).some((d) => d.quoteNumber === refNo);
+      const hasWarranty = (prev.warranties || []).some((w) => w.notes?.includes(refNo));
+
+      const nextTickets: WorkshopTicket[] = hasTicket
+        ? prev.workshopTickets || []
+        : (() => {
+            addedParts.push('تذكرة ورشة');
+            return [
+              {
+                id: `wt-${Date.now()}`,
+                ticketNo: `WS-${refNo.replace(/[^A-Za-z0-9]/g, '').slice(-6) || Date.now().toString().slice(-5)}`,
+                customerName: doc.customerName || 'زبون جنة الحارث',
+                customerPhone: doc.customerPhone || '',
+                deviceName: deviceSummary,
+                issueDescription: `فحص وتجهيز ما قبل التسليم للوثيقة ${refNo}`,
+                costUsd: 0,
+                status: 'inspecting',
+                receivedDate: today,
+                notes: `مرتبط تلقائياً مع ${refNo}`,
+                createdAt: nowIso,
+              },
+              ...(prev.workshopTickets || []),
+            ];
+          })();
+
+      const nextDeliveries: DeliveryScheduleItem[] = hasDelivery
+        ? prev.deliveries || []
+        : (() => {
+            addedParts.push('موعد توصيل');
+            return [
+              {
+                id: `dl-${Date.now() + 1}`,
+                quoteNumber: refNo,
+                customerName: doc.customerName || 'زبون جنة الحارث',
+                customerPhone: doc.customerPhone || '',
+                address: doc.customerAddress || 'بغداد',
+                deliveryDate: today,
+                driverOrTech: 'مندوب جنة الحارث',
+                status: 'preparing',
+                notes: `تسليم مواد ${refNo} — ${deviceSummary}`,
+                createdAt: nowIso,
+              },
+              ...(prev.deliveries || []),
+            ];
+          })();
+
+      const nextWarranties: WarrantyRecord[] = hasWarranty
+        ? prev.warranties || []
+        : (() => {
+            addedParts.push('شهادة ضمان');
+            return [
+              {
+                id: `wr-${Date.now() + 2}`,
+                certNo: `JH-W-${refNo.replace(/[^A-Za-z0-9]/g, '').slice(-6) || Date.now().toString().slice(-5)}`,
+                serialNumber: `SN-${Date.now().toString().slice(-6)}`,
+                customerName: doc.customerName || 'زبون جنة الحارث',
+                customerPhone: doc.customerPhone || '',
+                productName: deviceSummary,
+                brand: primaryItem?.brand || 'جنة الحارث',
+                purchaseDate: today,
+                expiryDate: nextYear,
+                status: 'active',
+                notes: `صادرة تلقائياً من ${refNo}`,
+                createdAt: nowIso,
+              },
+              ...(prev.warranties || []),
+            ];
+          })();
+
+      return {
+        ...prev,
+        workshopTickets: nextTickets,
+        deliveries: nextDeliveries,
+        warranties: nextWarranties,
+        activityLog:
+          addedParts.length > 0
+            ? appendActivity(prev, `إنشاء دورة مبيعات كاملة (${addedParts.join(' + ')}) للوثيقة ${refNo}`)
+            : prev.activityLog,
+      };
+    });
+
+    if (addedParts.length > 0) {
+      onNotify(`تم إنشاء ${addedParts.join(' + ')} تلقائياً للوثيقة ${refNo}!`, 'success');
+    } else {
+      onNotify(`تم إنشاء تذكرة الورشة والتوصيل والضمان مسبقاً للوثيقة ${refNo}.`, 'info');
     }
   };
 
@@ -980,8 +1092,55 @@ export function QuotationProMaxView({ db, onUpdateDb, onNotify }: QuotationProMa
     { id: 'archive', label: 'الأرشيف', icon: Archive, count: db.quotations.length },
   ];
 
+  const unpaidAlertCount = useMemo(
+    () =>
+      db.quotations.filter((q) => {
+        const paid = (q.payments || []).reduce((acc, p) => acc + (Number(p.amountUsd) || 0), 0);
+        const { totalUsd: qTotal } = computeTotals(q);
+        return (q.docType === 'invoice' || q.status === 'approved') && q.status !== 'paid' && qTotal - paid > 0.5;
+      }).length,
+    [db.quotations]
+  );
+
+  const expiringWarrantiesCount = useMemo(() => {
+    const now = Date.now();
+    const soon = now + 30 * 86400000;
+    return (db.warranties || []).filter((w) => {
+      if (w.status !== 'active' || !w.expiryDate) return false;
+      const t = Date.parse(w.expiryDate);
+      return Number.isFinite(t) && t >= now && t <= soon;
+    }).length;
+  }, [db.warranties]);
+
   return (
     <div className="space-y-4 animate-view">
+      {(unpaidAlertCount > 0 || expiringWarrantiesCount > 0) && (
+        <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-[11px] font-semibold text-amber-700 dark:text-amber-200">
+          <div className="flex flex-wrap items-center gap-3">
+            {unpaidAlertCount > 0 && (
+              <span className="inline-flex items-center gap-1.5 tabular-nums">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                <span>فواتير/طلبات بذمة متبقية: <strong className="font-mono-tech">{unpaidAlertCount}</strong></span>
+              </span>
+            )}
+            {expiringWarrantiesCount > 0 && (
+              <span className="inline-flex items-center gap-1.5 tabular-nums">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                <span>ضمانات تنتهي خلال 30 يوم: <strong className="font-mono-tech">{expiringWarrantiesCount}</strong></span>
+              </span>
+            )}
+          </div>
+          {unpaidAlertCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('archive')}
+              className="text-[10.5px] font-bold underline hover:opacity-80"
+            >
+              عرض الأرشيف
+            </button>
+          )}
+        </div>
+      )}
       {/* Calm Executive Top Bar */}
       <div className="no-print studio-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
         <div className="flex items-center gap-3 min-w-0">
@@ -1052,6 +1211,15 @@ export function QuotationProMaxView({ db, onUpdateDb, onNotify }: QuotationProMa
           >
             <Truck className="h-3.5 w-3.5" />
             <span>وصل تسليم</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleCreateFullSalesCycle}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-2 text-xs font-bold text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/20 whitespace-nowrap"
+            title="إنشاء تذكرة ورشة + موعد توصيل + شهادة ضمان سنة واحدة بضغطة واحدة"
+          >
+            <Wrench className="h-3.5 w-3.5" />
+            <span>ورشة + توصيل + ضمان</span>
           </button>
           <button
             type="button"

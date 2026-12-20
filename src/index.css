@@ -332,7 +332,40 @@ select option {
 }
 
 .animate-view {
-  animation: viewEnter 260ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: viewEnter 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Pro Studio Tab & Micro-Interaction Motion */
+.studio-tab {
+  position: relative;
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+.studio-tab:active {
+  transform: scale(0.97);
+}
+.studio-tab-active::after {
+  content: '';
+  position: absolute;
+  inset-inline: 18%;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--laser-1), var(--laser-2), var(--laser-3));
+  animation: tabLineIn 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes tabLineIn {
+  from { opacity: 0; transform: scaleX(0.35); }
+  to { opacity: 1; transform: scaleX(1); }
+}
+
+.studio-press {
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms ease, border-color 180ms ease;
+}
+.studio-press:hover {
+  transform: translateY(-1px);
+}
+.studio-press:active {
+  transform: translateY(0) scale(0.985);
 }
 
 .animate-laser-pulse {
@@ -402,6 +435,7 @@ html.eco-mode:not(.dark) .studio-glass {
   .animate-ticker,
   .laser-line::after,
   .holo-card::before,
+  .studio-tab-active::after,
   .text-laser {
     animation: none !important;
   }

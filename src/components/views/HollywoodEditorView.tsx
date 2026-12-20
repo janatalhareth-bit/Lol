@@ -158,7 +158,15 @@ export function HollywoodEditorView({
   const [dragClipIdx, setDragClipIdx] = useState<number | null>(null);
   const [thumbModalOpen, setThumbModalOpen] = useState(false);
   const [thumbPreviews, setThumbPreviews] = useState<{ label: string; dataUrl: string }[]>([]);
-  const [inspectorTab, setInspectorTab] = useState<'scene' | 'color' | 'brand' | 'audio'>('scene');
+  const [inspectorTab, setInspectorTab] = useState<'scene' | 'color' | 'brand' | 'fx' | 'audio'>('scene');
+  const [autoSubScript, setAutoSubScript] = useState('');
+  const [autoSubWords, setAutoSubWords] = useState(4);
+  const [autoSubLoading, setAutoSubLoading] = useState(false);
+  const [ttsText, setTtsText] = useState('');
+  const [ttsVoice, setTtsVoice] = useState<'Kore' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr'>('Charon');
+  const [ttsMood, setTtsMood] = useState<'commercial' | 'friendly' | 'luxury' | 'documentary'>('commercial');
+  const [ttsLoading, setTtsLoading] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
   const [voicePeaks, setVoicePeaks] = useState<number[]>([]);
   const [musicPeaks, setMusicPeaks] = useState<number[]>([]);
   const [newTplName, setNewTplName] = useState('');
@@ -176,6 +184,7 @@ export function HollywoodEditorView({
   const adrChunksRef = useRef<Blob[]>([]);
   const storyInputRef = useRef<HTMLInputElement>(null);
   const pipInputRef = useRef<HTMLInputElement>(null);
+  const transcribeInputRef = useRef<HTMLInputElement>(null);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const offscreenRef = useRef<HTMLCanvasElement | null>(null);
@@ -1671,6 +1680,108 @@ export function HollywoodEditorView({
     onNotify('تم تصدير ملف الترجمة .SRT الجاهز لـ TikTok وYouTube!', 'success');
   };
 
+  const applyCuesToTimeline = (cues: { text: string }[], sourceLabel: string) => {
+    if (!cues.length || !clips.length) return;
+    const nextClips = clips.map((c, idx) => ({
+      ...c,
+      subtitle: cues[idx % cues.length].text,
+      textAnim: 'pop' as TimelineClip['textAnim'],
+    }));
+    commitChange({
+      ...activeProject,
+      clips: nextClips,
+      autoCaptionsHormozi: true,
+      subtitleStyle: 'reels-glow',
+    });
+    onNotify(`تم توزيع ${cues.length} شريحة ترجمة من ${sourceLabel} على المشاهد!`, 'success');
+  };
+
+  const handleTranscribeAudioData = async (audioDataUrl: string, mimeType: string) => {
+    setTranscribing(true);
+    try {
+      const res = await fetch('/api/ai/transcribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ audioBase64: audioDataUrl, mimeType }),
+      });
+      const data = (await res.json()) as { text?: string; cues?: { text: string }[]; error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || 'تعذر تفريغ الصوت. تأكد من تفعيل GEMINI_API_KEY على الخادم.');
+      }
+      if (data.text) setAutoSubScript(data.text);
+      if (Array.isArray(data.cues) && data.cues.length > 0) {
+        applyCuesToTimeline(data.cues, 'التفريغ الصوتي');
+      } else if (data.text) {
+        const split = data.text
+          .split(/[\n.!؟،]+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .map((text) => ({ text }));
+        applyCuesToTimeline(split, 'التفريغ الصوتي');
+      } else {
+        onNotify('تم فحص الصوت ولم يتم رصد كلام واضح.', 'info');
+      }
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'تعذر تفريغ الصوت.', 'error');
+    } finally {
+      setTranscribing(false);
+    }
+  };
+
+  const handleIraqiTts = async () => {
+    const clean = ttsText.trim();
+    if (!clean) {
+      onNotify('اكتب نص التعليق الصوتي العراقي أولاً أو اسحبه من المشاهد.', 'info');
+      return;
+    }
+    setTtsLoading(true);
+    try {
+      const res = await fetch('/api/ai/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: clean,
+          voice: ttsVoice,
+          dialect: 'iraqi',
+          mood: ttsMood,
+        }),
+      });
+      const data = (await res.json()) as { audioDataUrl?: string; error?: string };
+      if (!res.ok || !data.audioDataUrl) {
+        throw new Error(data.error || 'تعذر توليد الصوت العراقي. تأكد من إعداد GEMINI_API_KEY على الخادم.');
+      }
+      commitChange({
+        ...activeProject,
+        voiceoverDataUrl: data.audioDataUrl,
+        autoDucking: true,
+        voiceVolume: Math.max(0.85, activeProject.voiceVolume || 1),
+      });
+      onNotify('تم توليد التعليق الصوتي العراقي وإرفاقه بالتايملاين مع Auto-Ducking!', 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'تعذر توليد الصوت العراقي.', 'error');
+    } finally {
+      setTtsLoading(false);
+    }
+  };
+
+  const handlePreviewSpeechLocal = () => {
+    const clean = ttsText.trim() || clips.map((c) => c.narration || c.subtitle || c.title).join('. ');
+    if (!clean || !('speechSynthesis' in window)) {
+      onNotify('المعاينة الصوتية غير متاحة بهذا المتصفح أو لا يوجد نص.', 'info');
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(clean);
+    utter.lang = 'ar-IQ';
+    utter.rate = 0.98;
+    const arVoice = window.speechSynthesis
+      .getVoices()
+      .find((v) => v.lang.toLowerCase().includes('ar-iq') || v.lang.toLowerCase().startsWith('ar'));
+    if (arVoice) utter.voice = arVoice;
+    window.speechSynthesis.speak(utter);
+    onNotify('تم تشغيل معاينة صوتية محلية سريعة.', 'info');
+  };
+
   // Real Keyboard Shortcuts: Space (play/pause), Ctrl+Z (undo), Ctrl+Y (redo), S (split), Delete (delete)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -2450,23 +2561,24 @@ export function HollywoodEditorView({
             </div>
           </div>
 
-          {/* Inspector 4-Tab Bar */}
-          <div className="grid grid-cols-4 border-b border-[var(--studio-border)] bg-[var(--studio-bg)]/50">
+          {/* Inspector 5-Tab Pro Bar */}
+          <div className="grid grid-cols-5 border-b border-[var(--studio-border)] bg-[var(--studio-bg)]/50">
             {(
               [
-                { id: 'scene', label: 'المشهد والحركة' },
-                { id: 'color', label: 'الألوان والكرومة' },
-                { id: 'brand', label: 'الهوية والمؤثرات' },
-                { id: 'audio', label: 'الصوت والتصدير' },
+                { id: 'scene', label: 'المشهد' },
+                { id: 'color', label: 'الألوان' },
+                { id: 'brand', label: 'الهوية' },
+                { id: 'fx', label: 'مؤثرات AI' },
+                { id: 'audio', label: 'الصوت' },
               ] as const
             ).map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setInspectorTab(t.id)}
-                className={`px-1.5 py-2.5 text-[10.5px] font-bold border-b-2 transition whitespace-nowrap ${
+                className={`px-1 py-2.5 text-[10.5px] font-bold border-b-2 transition whitespace-nowrap ${
                   inspectorTab === t.id
-                    ? 'border-[var(--accent-primary)] text-[var(--accent-primary)] bg-[var(--studio-elevated)]/60'
+                    ? 'border-[var(--laser-2)] text-[var(--laser-1)] dark:text-[var(--laser-2)] bg-[var(--studio-elevated)]/70'
                     : 'border-transparent text-[var(--studio-muted)] hover:text-[var(--studio-text)]'
                 }`}
               >
@@ -3156,9 +3268,391 @@ export function HollywoodEditorView({
               </>
             )}
 
-            {/* TAB 4: AUDIO & EXPORT */}
+            {/* TAB 4: PRO FX, AUTO-SUBTITLES & MOTION PACKS */}
+            {inspectorTab === 'fx' && (
+              <div className="space-y-3">
+                {/* 1-Click Cinematic Motion Packs */}
+                <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-elevated)]/60 p-3 space-y-2">
+                  <div className="text-[11px] font-bold text-[var(--studio-text)]">حزم الإخراج السينمائي بضغطة وحدة</div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const updated = clips.map((c, i) => ({
+                          ...c,
+                          cameraMove: (i % 2 === 0 ? 'zoom-in' : 'pan-right') as TimelineClip['cameraMove'],
+                          transition: (i % 2 === 0 ? 'whip-pan' : 'zoom-cross') as TimelineClip['transition'],
+                          lut: 'high-contrast' as TimelineClip['lut'],
+                          textAnim: 'pop' as TimelineClip['textAnim'],
+                        }));
+                        commitChange({
+                          ...activeProject,
+                          clips: updated,
+                          subtitleStyle: 'reels-glow',
+                          autoCaptionsHormozi: true,
+                          impactShake: true,
+                          particlesMode: 'sparks',
+                          showProgressBar: true,
+                          ctaFlashEnd: true,
+                          laserFrame: true,
+                        });
+                        onNotify('تم تطبيق حزمة «ريلز فيروسي سريع» على كل المشاهد!', 'success');
+                      }}
+                      className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 p-2 text-start hover:bg-cyan-500/20 transition"
+                    >
+                      <div className="font-bold text-[11px] text-cyan-600 dark:text-cyan-300">ريلز فيروسي سريع</div>
+                      <div className="text-[9.5px] text-[var(--studio-muted)]">نبض + شرار + سابتايتل</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const updated = clips.map((c) => ({
+                          ...c,
+                          cameraMove: 'zoom-in' as TimelineClip['cameraMove'],
+                          transition: 'fade' as TimelineClip['transition'],
+                          lut: 'industrial-blue' as TimelineClip['lut'],
+                          mask: 'cinematic-bars' as TimelineClip['mask'],
+                          textAnim: 'fade-up' as TimelineClip['textAnim'],
+                        }));
+                        commitChange({
+                          ...activeProject,
+                          clips: updated,
+                          subtitleStyle: 'classic',
+                          impactShake: false,
+                          particlesMode: 'none',
+                          lowerThirdEnabled: true,
+                          filmGrain: true,
+                          laserFrame: false,
+                        });
+                        onNotify('تم تطبيق حزمة «وثائقي هندسي فاخر» على كل المشاهد!', 'success');
+                      }}
+                      className="rounded-lg border border-blue-500/40 bg-blue-500/10 p-2 text-start hover:bg-blue-500/20 transition"
+                    >
+                      <div className="font-bold text-[11px] text-blue-600 dark:text-blue-300">وثائقي هندسي فاخر</div>
+                      <div className="text-[9.5px] text-[var(--studio-muted)]">أشرطة سينما + أزرق صناعي</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const updated = clips.map((c) => ({
+                          ...c,
+                          cameraMove: 'zoom-out' as TimelineClip['cameraMove'],
+                          transition: 'flash-white' as TimelineClip['transition'],
+                          lut: 'emerald-brand' as TimelineClip['lut'],
+                          textAnim: 'slide-in' as TimelineClip['textAnim'],
+                        }));
+                        commitChange({
+                          ...activeProject,
+                          clips: updated,
+                          subtitleStyle: 'emerald-box',
+                          promoBadge: 'free-delivery',
+                          showLogo: true,
+                          showPhoneBar: true,
+                          showBranchesEndCard: true,
+                          logoIntroEnabled: true,
+                          showProgressBar: true,
+                        });
+                        onNotify('تم تطبيق حزمة «عرض بيعي مباشر — جنة الحارث»!', 'success');
+                      }}
+                      className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2 text-start hover:bg-emerald-500/20 transition"
+                    >
+                      <div className="font-bold text-[11px] text-emerald-600 dark:text-emerald-300">عرض بيعي مباشر</div>
+                      <div className="text-[9.5px] text-[var(--studio-muted)]">هوية جنة الحارث كاملة</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const updated = clips.map((c) => ({
+                          ...c,
+                          cameraMove: 'static' as TimelineClip['cameraMove'],
+                          transition: 'none' as TimelineClip['transition'],
+                          lut: 'none' as TimelineClip['lut'],
+                          mask: 'none' as TimelineClip['mask'],
+                          brightness: 100,
+                          contrast: 100,
+                          saturation: 100,
+                        }));
+                        commitChange({
+                          ...activeProject,
+                          clips: updated,
+                          impactShake: false,
+                          particlesMode: 'none',
+                          filmGrain: false,
+                          laserFrame: false,
+                          ctaFlashEnd: false,
+                        });
+                        onNotify('تم تصفية المؤثرات وإرجاع الفيديو للوضع الطبيعي.', 'info');
+                      }}
+                      className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] p-2 text-start hover:border-rose-400 transition"
+                    >
+                      <div className="font-bold text-[11px] text-[var(--studio-text)]">تصفية للطبيعي</div>
+                      <div className="text-[9.5px] text-[var(--studio-muted)]">إلغاء الفلاتر والاهتزاز</div>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Auto-Subtitles Iraqi Cue Splitter */}
+                <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-elevated)]/60 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-[var(--studio-text)]">تقطيع الترجمة التلقائي (Reels Captions)</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const merged = clips.map((c) => c.narration || c.subtitle || '').filter(Boolean).join(' ');
+                        if (merged) {
+                          setAutoSubScript(merged);
+                          onNotify('تم سحب نصوص المشاهد الحالية تلقائياً.', 'info');
+                        } else {
+                          onNotify('لا توجد نصوص داخل المشاهد حالياً — الصق سكربت يدوياً.', 'info');
+                        }
+                      }}
+                      className="text-[10px] font-bold text-[var(--laser-1)] dark:text-[var(--laser-2)] hover:underline"
+                    >
+                      اسحب من المشاهد
+                    </button>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={autoSubScript}
+                    onChange={(e) => setAutoSubScript(e.target.value)}
+                    placeholder="الصق السكربت العراقي هنا... وسيوزعها الاستوديو تلقائياً كجمل قصيرة حماسية على المشاهد!"
+                    className="w-full rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2.5 py-2 text-[11px] text-[var(--studio-text)]"
+                  />
+                  <div className="flex items-center gap-2">
+                    <label className="flex items-center gap-1.5 text-[10.5px] text-[var(--studio-muted)]">
+                      <span>كلمات/شريحة:</span>
+                      <select
+                        value={autoSubWords}
+                        onChange={(e) => setAutoSubWords(Number(e.target.value))}
+                        className="rounded border border-[var(--studio-border)] bg-[var(--studio-bg)] px-1.5 py-1 text-[var(--studio-text)] font-mono-tech"
+                      >
+                        {[3, 4, 5, 6].map((n) => (
+                          <option key={n} value={n}>{n}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={autoSubLoading || !autoSubScript.trim()}
+                      onClick={async () => {
+                        setAutoSubLoading(true);
+                        try {
+                          const res = await fetch('/api/ai/auto-subtitles', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                              script: autoSubScript,
+                              totalDurationSec: totalDuration || 16,
+                              wordsPerCue: autoSubWords,
+                            }),
+                          });
+                          const data = (await res.json()) as { cues?: { text: string; durationSec: number }[]; error?: string };
+                          if (!res.ok || !Array.isArray(data.cues) || data.cues.length === 0) {
+                            throw new Error(data.error || 'تعذر تقطيع الترجمة.');
+                          }
+                          const cues = data.cues;
+                          const nextClips = clips.map((c, idx) => ({
+                            ...c,
+                            subtitle: cues[idx % cues.length].text,
+                            textAnim: 'pop' as TimelineClip['textAnim'],
+                          }));
+                          commitChange({
+                            ...activeProject,
+                            clips: nextClips,
+                            autoCaptionsHormozi: true,
+                            subtitleStyle: 'reels-glow',
+                          });
+                          onNotify(`تم توزيع ${cues.length} شريحة ترجمة حماسية على المشاهد!`, 'success');
+                        } catch (err) {
+                          onNotify(err instanceof Error ? err.message : 'تعذر التوزيع.', 'error');
+                        } finally {
+                          setAutoSubLoading(false);
+                        }
+                      }}
+                      className="ms-auto inline-flex items-center gap-1 rounded-lg bg-[var(--laser-1)] px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-50"
+                    >
+                      {autoSubLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
+                      <span>توزيع تلقائي</span>
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[var(--studio-border)]/70">
+                    <input
+                      ref={transcribeInputRef}
+                      type="file"
+                      accept="audio/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          if (typeof reader.result === 'string') {
+                            void handleTranscribeAudioData(reader.result, file.type || 'audio/wav');
+                          }
+                        };
+                        reader.readAsDataURL(file);
+                        e.target.value = '';
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={transcribing}
+                      onClick={() => transcribeInputRef.current?.click()}
+                      className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1.5 text-[10.5px] font-bold text-cyan-600 dark:text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-50"
+                    >
+                      {transcribing ? <Loader2 className="h-3 w-3 animate-spin" /> : <Mic className="h-3 w-3" />}
+                      <span>رفع صوت ← ترجمة</span>
+                    </button>
+                    {activeProject.voiceoverDataUrl && (
+                      <button
+                        type="button"
+                        disabled={transcribing}
+                        onClick={() => {
+                          if (!activeProject.voiceoverDataUrl) return;
+                          const mime = activeProject.voiceoverDataUrl.match(/^data:([^;]+);/)?.[1] || 'audio/wav';
+                          void handleTranscribeAudioData(activeProject.voiceoverDataUrl, mime);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-[10.5px] font-bold text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-50"
+                      >
+                        <Sparkles className="h-3 w-3" />
+                        <span>تفريغ صوت المشروع</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={exportSrt}
+                      className="ms-auto inline-flex items-center gap-1 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2.5 py-1.5 text-[10.5px] font-bold text-[var(--studio-text)] hover:border-amber-500/50"
+                    >
+                      <FileText className="h-3 w-3 text-amber-400" />
+                      <span>تصدير .SRT</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Quick Aspect Ratio + Instant Snapshot */}
+                <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-elevated)]/60 p-3 space-y-2.5">
+                  <div className="text-[11px] font-bold text-[var(--studio-text)]">المقاس السريع ولقطة الغلاف</div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(['9:16', '16:9', '1:1', '4:5'] as const).map((ratio) => (
+                      <button
+                        key={ratio}
+                        type="button"
+                        onClick={() => {
+                          commitChange({ ...activeProject, aspectRatio: ratio });
+                          onNotify(`تم تحويل أبعاد المشروع إلى ${ratio}.`, 'info');
+                        }}
+                        className={`rounded-lg py-1.5 text-[11px] font-mono-tech font-bold border transition ${
+                          activeProject.aspectRatio === ratio
+                            ? 'border-[var(--laser-2)] bg-[var(--laser-1)] text-white'
+                            : 'border-[var(--studio-border)] bg-[var(--studio-bg)] text-[var(--studio-muted)] hover:text-[var(--studio-text)]'
+                        }`}
+                      >
+                        {ratio}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const canvas = canvasRef.current;
+                      if (!canvas) return;
+                      const url = canvas.toDataURL('image/png');
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `jannah-frame-${Date.now()}.png`;
+                      a.click();
+                      onNotify('تم حفظ صورة الغلاف PNG من اللحظة الحالية!', 'success');
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 py-2 text-[11px] font-bold text-emerald-600 dark:text-emerald-300 hover:bg-emerald-600 hover:text-white transition"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>تنزيل لقطة الغلاف الحالية (PNG)</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 5: AUDIO & EXPORT */}
             {inspectorTab === 'audio' && (
               <div className="space-y-3">
+                {/* Direct Iraqi Baghdadi Voiceover Studio */}
+                <div className="space-y-2.5 rounded-xl border border-cyan-500/30 bg-cyan-500/5 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-cyan-600 dark:text-cyan-300">
+                      <Mic className="h-3.5 w-3.5" />
+                      <span>معلق صوتي عراقي (بغدادي مباشر)</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const merged = clips
+                          .map((c) => (c.narration || c.subtitle || '').trim())
+                          .filter(Boolean)
+                          .join(' — ');
+                        if (merged) {
+                          setTtsText(merged);
+                          onNotify('تم سحب نص المشاهد للمعلق العراقي.', 'info');
+                        } else {
+                          onNotify('اكتب النص العراقي مباشرة أو أضف ترجمات للمشاهد.', 'info');
+                        }
+                      }}
+                      className="text-[10px] font-bold text-[var(--laser-1)] dark:text-[var(--laser-2)] hover:underline"
+                    >
+                      اسحب من المشاهد
+                    </button>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={ttsText}
+                    onChange={(e) => setTtsText(e.target.value)}
+                    placeholder="مثال: هلا بالغالين! مضخات جنة الحارث الأصلية متوفرة عدنا مع توصيل مجاني داخل بغداد..."
+                    className="w-full rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2.5 py-2 text-[11px] text-[var(--studio-text)]"
+                  />
+                  <div className="grid grid-cols-2 gap-1.5 text-[10.5px]">
+                    <select
+                      value={ttsVoice}
+                      onChange={(e) => setTtsVoice(e.target.value as typeof ttsVoice)}
+                      className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2 py-1.5 text-[var(--studio-text)]"
+                    >
+                      <option value="Charon">صوت رجالي رصين (Charon)</option>
+                      <option value="Fenrir">صوت إعلاني حماسي (Fenrir)</option>
+                      <option value="Puck">صوت شبابي حيوي (Puck)</option>
+                      <option value="Kore">صوت نسائي دافئ (Kore)</option>
+                      <option value="Zephyr">صوت هادئ أنيق (Zephyr)</option>
+                    </select>
+                    <select
+                      value={ttsMood}
+                      onChange={(e) => setTtsMood(e.target.value as typeof ttsMood)}
+                      className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2 py-1.5 text-[var(--studio-text)]"
+                    >
+                      <option value="commercial">إعلاني بيعي</option>
+                      <option value="friendly">بغدادي ودّي</option>
+                      <option value="luxury">سينمائي فخم</option>
+                      <option value="documentary">وثائقي واضح</option>
+                    </select>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      disabled={ttsLoading || !ttsText.trim()}
+                      onClick={() => void handleIraqiTts()}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-cyan-600 px-3 py-2 text-[11px] font-bold text-white hover:bg-cyan-500 disabled:opacity-50"
+                    >
+                      {ttsLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mic className="h-3.5 w-3.5" />}
+                      <span>توليد وإرفاق الصوت</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handlePreviewSpeechLocal}
+                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2.5 py-2 text-[10.5px] font-bold text-[var(--studio-text)] hover:border-cyan-400"
+                      title="معاينة سريعة بصوت المتصفح المحلي"
+                    >
+                      <Volume2 className="h-3.5 w-3.5 text-cyan-400" />
+                      <span>معاينة</span>
+                    </button>
+                  </div>
+                </div>
+
                 <div className="space-y-2.5 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-elevated)]/60 p-3">
                   <div className="flex items-center gap-2 text-[11px] font-bold text-[var(--studio-text)]">
                     <Volume2 className="h-3.5 w-3.5 text-emerald-400" />
@@ -3319,6 +3813,25 @@ export function HollywoodEditorView({
                     <span className={ffmpegAvailable ? 'text-emerald-400 font-bold' : 'text-amber-400'}>
                       {ffmpegAvailable ? 'جاهز للتحويل المباشر' : 'يعمل بوضع WebM / أمر FFmpeg'}
                     </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 pt-2 border-t border-[var(--studio-border)]/70">
+                    <button
+                      type="button"
+                      disabled={exporting || mp4Converting}
+                      onClick={() => void exportVideoInternal(Boolean(ffmpegAvailable))}
+                      className="inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-2 text-[10.5px] font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
+                    >
+                      {exporting || mp4Converting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3" />}
+                      <span>{ffmpegAvailable ? 'تصدير MP4' : 'تصدير WebM'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={exportSrt}
+                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-elevated)] px-2.5 py-2 text-[10.5px] font-bold text-[var(--studio-text)] hover:border-amber-400"
+                    >
+                      <FileText className="h-3 w-3 text-amber-400" />
+                      <span>تصدير .SRT</span>
+                    </button>
                   </div>
                 </div>
               </div>

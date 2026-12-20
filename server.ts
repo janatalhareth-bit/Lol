@@ -2189,9 +2189,8 @@ app.post('/api/ai/analyze-product-image', async (req, res) => {
   }
 });
 
-// 6. AI Cinematic Director
+// 6. AI Cinematic Director (Gemini -> Auto-Fallback chain)
 app.post('/api/ai/director', async (req, res) => {
-  if (!requireGeminiKey(res)) return;
   const {
     idea,
     productFocus,
@@ -2200,15 +2199,15 @@ app.post('/api/ai/director', async (req, res) => {
     durationSec = 24,
     aspectRatio = '16:9',
     sceneCount = 4,
+    provider,
+    pollinationsModel,
+    ollamaBaseUrl,
+    ollamaModel,
   } = req.body ?? {};
 
   const safeScenes = Math.max(3, Math.min(7, Number(sceneCount) || 4));
   const dialectText = dialect === 'iraqi' ? 'اللهجة العراقية البغدادية التسويقية الاحترافية' : 'العربية الفصحى الإعلانية القوية';
-
-  try {
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      input: `صمم خطة إخراج سينمائي متكاملة (Storyboard + Prompts) لإعلان شركة جنة الحارث في بغداد.
+  const promptText = `صمم خطة إخراج سينمائي متكاملة (Storyboard + Prompts) لإعلان شركة جنة الحارث في بغداد.
 الفكرة: ${idea || 'إعلان سينمائي يبرز قوة مضخات الماء الإيرانية والتركية وورشة الربط والفحص ومنظومات الحريق'}
 المنتج الرئيسي: ${productFocus || 'مضخات الماء والماطورات ومنظومات الحريق'}
 نوع الإعلان: ${adType}
@@ -2220,141 +2219,191 @@ app.post('/api/ai/director', async (req, res) => {
 تأكد من:
 1. الحفاظ على هوية المنتج والبراندات الأصلية (HLEM, GM, GENERAL TECH, JANATI PUMP, TURKSAN POMPA, D&FU ALHARETH).
 2. تحديد حركة الكاميرا، الزاوية، الإضاءة، لوحة الألوان، وبرومبت إنجليزي احترافي جاهز لأدوات توليد الفيديو/الصور.
-3. إنهاء آخر مشهد بدعوة تواصل واضحة تتضمن رقم الهاتف 07713213240 والتوصيل المجاني داخل بغداد.`,
-      system_instruction: `${JANNAH_BRAND_SYSTEM}\nأرجع JSON دقيق فقط وفق المخطط المطلوب.`,
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
+3. إنهاء آخر مشهد بدعوة تواصل واضحة تتضمن رقم الهاتف 07713213240 والتوصيل المجاني داخل بغداد.
+أرجع JSON فقط بهذا الهيكل الدقيق:
+{"projectTitle":"","logline":"","characterConsistencyNotes":"","productConsistencyNotes":"","scenes":[{"title":"","cameraMove":"zoom-in","cameraAngle":"","lighting":"","colorPalette":"","prompt":"","narration":"","subtitle":"","durationSec":5,"transition":"fade","lut":"industrial-blue","mask":"none","textAnim":"fade-up"}]}`;
+
+  const schema = {
+    type: 'object',
+    properties: {
+      projectTitle: { type: 'string' },
+      logline: { type: 'string' },
+      characterConsistencyNotes: { type: 'string' },
+      productConsistencyNotes: { type: 'string' },
+      scenes: {
+        type: 'array',
+        items: {
           type: 'object',
           properties: {
-            projectTitle: { type: 'string' },
-            logline: { type: 'string' },
-            characterConsistencyNotes: { type: 'string' },
-            productConsistencyNotes: { type: 'string' },
-            scenes: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  title: { type: 'string' },
-                  cameraMove: { type: 'string', enum: ['static', 'zoom-in', 'zoom-out', 'pan-left', 'pan-right', 'tilt-up'] },
-                  cameraAngle: { type: 'string' },
-                  lighting: { type: 'string' },
-                  colorPalette: { type: 'string' },
-                  prompt: { type: 'string' },
-                  narration: { type: 'string' },
-                  subtitle: { type: 'string' },
-                  durationSec: { type: 'number' },
-                  transition: { type: 'string', enum: ['none', 'fade', 'slide-left', 'wipe', 'zoom-cross'] },
-                  lut: { type: 'string', enum: ['none', 'cinematic-teal', 'warm-gold', 'industrial-blue', 'high-contrast', 'emerald-brand'] },
-                  mask: { type: 'string', enum: ['none', 'rounded', 'vignette', 'circle', 'cinematic-bars'] },
-                  textAnim: { type: 'string', enum: ['none', 'fade-up', 'typewriter', 'pop', 'slide-in'] },
-                },
-                required: [
-                  'title',
-                  'cameraMove',
-                  'cameraAngle',
-                  'lighting',
-                  'colorPalette',
-                  'prompt',
-                  'narration',
-                  'subtitle',
-                  'durationSec',
-                  'transition',
-                  'lut',
-                  'mask',
-                  'textAnim',
-                ],
-              },
-            },
+            title: { type: 'string' },
+            cameraMove: { type: 'string', enum: ['static', 'zoom-in', 'zoom-out', 'pan-left', 'pan-right', 'tilt-up'] },
+            cameraAngle: { type: 'string' },
+            lighting: { type: 'string' },
+            colorPalette: { type: 'string' },
+            prompt: { type: 'string' },
+            narration: { type: 'string' },
+            subtitle: { type: 'string' },
+            durationSec: { type: 'number' },
+            transition: { type: 'string', enum: ['none', 'fade', 'slide-left', 'wipe', 'zoom-cross'] },
+            lut: { type: 'string', enum: ['none', 'cinematic-teal', 'warm-gold', 'industrial-blue', 'high-contrast', 'emerald-brand'] },
+            mask: { type: 'string', enum: ['none', 'rounded', 'vignette', 'circle', 'cinematic-bars'] },
+            textAnim: { type: 'string', enum: ['none', 'fade-up', 'typewriter', 'pop', 'slide-in'] },
           },
-          required: ['projectTitle', 'logline', 'characterConsistencyNotes', 'productConsistencyNotes', 'scenes'],
+          required: ['title', 'cameraMove', 'cameraAngle', 'lighting', 'colorPalette', 'prompt', 'narration', 'subtitle', 'durationSec', 'transition', 'lut', 'mask', 'textAnim'],
         },
       },
-    });
+    },
+    required: ['projectTitle', 'logline', 'characterConsistencyNotes', 'productConsistencyNotes', 'scenes'],
+  };
 
-    const parsed = safeParseJson(interaction.output_text || '');
-    if (!parsed) {
-      res.status(502).json({ error: 'تعذر تحليل استجابة المخرج السينمائي. أعد المحاولة.' });
+  if (process.env.GEMINI_API_KEY && provider !== 'pollinations') {
+    try {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: promptText,
+        system_instruction: `${JANNAH_BRAND_SYSTEM}\nأرجع JSON دقيق فقط وفق المخطط المطلوب.`,
+        store: false,
+        response_format: { type: 'text', mime_type: 'application/json', schema },
+      });
+      const parsed = safeParseJson(interaction.output_text || '');
+      if (parsed) {
+        res.json({ ...(parsed as Record<string, unknown>), providerUsed: 'gemini' });
+        return;
+      }
+    } catch {
+      // fall through to Auto-Fallback chain
+    }
+  }
+
+  try {
+    const fb = await callAutoFreeChain(
+      [
+        { role: 'system', content: `${JANNAH_BRAND_SYSTEM}\nأرجع JSON خام فقط بدون أي شرح أو علامات markdown.` },
+        { role: 'user', content: promptText },
+      ],
+      JANNAH_BRAND_SYSTEM,
+      String(pollinationsModel || 'openai'),
+      typeof ollamaBaseUrl === 'string' ? ollamaBaseUrl : undefined,
+      typeof ollamaModel === 'string' ? ollamaModel : undefined
+    );
+    const parsed = safeParseJson<Record<string, unknown>>(fb.text);
+    if (parsed && Array.isArray(parsed.scenes) && parsed.scenes.length > 0) {
+      res.json({ ...parsed, providerUsed: fb.provider, modelUsed: fb.model });
       return;
     }
-    res.json(parsed);
+    res.status(502).json({ error: 'تعذر تحليل خطة المخرج السينمائي. أعد المحاولة.' });
   } catch (err) {
-    const mapped = mapGeminiError(err);
-    res.status(mapped.status).json({ error: mapped.message });
+    res.status(502).json({ error: err instanceof Error ? err.message : 'فشل الاتصال بالمزود.' });
   }
 });
 
-// 7. AI Content Factory (1 topic -> 5 packs)
+// 7. AI Content Factory (1 topic -> 5 packs, Gemini -> Auto-Fallback chain)
 app.post('/api/ai/content-factory', async (req, res) => {
-  if (!requireGeminiKey(res)) return;
-  const { topic, dialect = 'iraqi' } = req.body ?? {};
+  const { topic, dialect = 'iraqi', pollinationsModel, ollamaBaseUrl, ollamaModel } = req.body ?? {};
   if (typeof topic !== 'string' || !topic.trim()) {
     res.status(400).json({ error: 'أدخل موضوع الحملة أو المنتج أولاً.' });
     return;
   }
 
-  try {
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      input: `حوّل الموضوع التالي إلى مصنع محتوى كامل مكون من 5 حزم جاهزة لشركة جنة الحارث في بغداد:
+  const promptText = `حوّل الموضوع التالي إلى مصنع محتوى كامل مكون من 5 حزم جاهزة لشركة جنة الحارث في بغداد:
 الموضوع: "${topic}"
 اللهجة: ${dialect === 'iraqi' ? 'العراقية البغدادية المهنية الجذابة' : 'العربية الفصحى التسويقية'}
-تأكد أن كل عنصر يحتوي على: فكرة إعلان، سكربت قصير، وصف تصميم، خطة فيديو، كابشن سوشيال ميديا يتضمن 07713213240 وهاشتاكات بغداد، اليوم المقترح، وأفضل وقت نشر، والمنصة الأنسب.`,
-      system_instruction: `${JANNAH_BRAND_SYSTEM}\nأرجع JSON دقيق يحتوي بالضبط على 5 عناصر داخل items.`,
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            items: {
-              type: 'array',
+تأكد أن كل عنصر يحتوي على: فكرة إعلان، سكربت قصير، وصف تصميم، خطة فيديو، كابشن سوشيال ميديا يتضمن 07713213240 وهاشتاكات بغداد، اليوم المقترح، وأفضل وقت نشر، والمنصة الأنسب.
+أرجع JSON فقط بهذا الهيكل الدقيق:
+{"items":[{"index":1,"adIdea":"","script":"","designBrief":"","videoPlan":"","socialCaption":"","suggestedDay":"السبت","bestTime":"8:30 مساءً","platform":"instagram"}]}`;
+
+  if (process.env.GEMINI_API_KEY) {
+    try {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: promptText,
+        system_instruction: `${JANNAH_BRAND_SYSTEM}\nأرجع JSON دقيق يحتوي بالضبط على 5 عناصر داخل items.`,
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
               items: {
-                type: 'object',
-                properties: {
-                  index: { type: 'number' },
-                  adIdea: { type: 'string' },
-                  script: { type: 'string' },
-                  designBrief: { type: 'string' },
-                  videoPlan: { type: 'string' },
-                  socialCaption: { type: 'string' },
-                  suggestedDay: { type: 'string' },
-                  bestTime: { type: 'string' },
-                  platform: { type: 'string', enum: ['facebook', 'instagram', 'tiktok', 'youtube'] },
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    index: { type: 'number' },
+                    adIdea: { type: 'string' },
+                    script: { type: 'string' },
+                    designBrief: { type: 'string' },
+                    videoPlan: { type: 'string' },
+                    socialCaption: { type: 'string' },
+                    suggestedDay: { type: 'string' },
+                    bestTime: { type: 'string' },
+                    platform: { type: 'string', enum: ['facebook', 'instagram', 'tiktok', 'youtube'] },
+                  },
+                  required: ['index', 'adIdea', 'script', 'designBrief', 'videoPlan', 'socialCaption', 'suggestedDay', 'bestTime', 'platform'],
                 },
-                required: [
-                  'index',
-                  'adIdea',
-                  'script',
-                  'designBrief',
-                  'videoPlan',
-                  'socialCaption',
-                  'suggestedDay',
-                  'bestTime',
-                  'platform',
-                ],
               },
             },
+            required: ['items'],
           },
-          required: ['items'],
         },
-      },
-    });
+      });
+      const parsed = safeParseJson(interaction.output_text || '');
+      if (parsed) {
+        res.json({ ...(parsed as Record<string, unknown>), providerUsed: 'gemini' });
+        return;
+      }
+    } catch {
+      // fall through to Auto-Fallback chain
+    }
+  }
 
-    const parsed = safeParseJson(interaction.output_text || '');
-    if (!parsed) {
-      res.status(502).json({ error: 'تعذر تحليل حزمة مصنع المحتوى.' });
+  try {
+    const fb = await callAutoFreeChain(
+      [
+        { role: 'system', content: `${JANNAH_BRAND_SYSTEM}\nأرجع JSON خام فقط يحتوي 5 عناصر داخل items.` },
+        { role: 'user', content: promptText },
+      ],
+      JANNAH_BRAND_SYSTEM,
+      String(pollinationsModel || 'openai'),
+      typeof ollamaBaseUrl === 'string' ? ollamaBaseUrl : undefined,
+      typeof ollamaModel === 'string' ? ollamaModel : undefined
+    );
+    const parsed = safeParseJson<Record<string, unknown>>(fb.text);
+    if (parsed && Array.isArray(parsed.items) && parsed.items.length > 0) {
+      res.json({ ...parsed, providerUsed: fb.provider, modelUsed: fb.model });
       return;
     }
-    res.json(parsed);
+    res.status(502).json({ error: 'تعذر تحليل حزمة مصنع المحتوى. أعد المحاولة.' });
   } catch (err) {
-    const mapped = mapGeminiError(err);
-    res.status(mapped.status).json({ error: mapped.message });
+    res.status(502).json({ error: err instanceof Error ? err.message : 'فشل الاتصال بالمزود.' });
   }
+});
+
+// 7b. Smart Auto-Subtitles Cue Splitter (for Hormozi / Reels Captions inside Hollywood Editor)
+app.post('/api/ai/auto-subtitles', (req, res) => {
+  const { script = '', totalDurationSec = 16, wordsPerCue = 4 } = req.body ?? {};
+  const clean = String(script).replace(/\s+/g, ' ').trim();
+  if (!clean) {
+    res.status(400).json({ error: 'أدخل نص السكربت أو التعليق أولاً.' });
+    return;
+  }
+  const tokens = clean.split(' ').filter(Boolean);
+  const safePer = Math.max(2, Math.min(8, Number(wordsPerCue) || 4));
+  const chunks: string[] = [];
+  for (let i = 0; i < tokens.length; i += safePer) {
+    chunks.push(tokens.slice(i, i + safePer).join(' '));
+  }
+  const dur = Math.max(4, Math.min(300, Number(totalDurationSec) || chunks.length * 2.5));
+  const step = Math.max(1.5, Number((dur / Math.max(1, chunks.length)).toFixed(2)));
+  const cues = chunks.map((text, idx) => ({
+    index: idx + 1,
+    startSec: Number((idx * step).toFixed(2)),
+    endSec: Number(((idx + 1) * step).toFixed(2)),
+    durationSec: step,
+    text,
+  }));
+  res.json({ cues, totalDurationSec: Number((cues.length * step).toFixed(2)) });
 });
 
 // 8. Real Iraqi / Arabic Voiceover TTS (WAV via gemini-3.8-flash-lite-tts on v1beta)

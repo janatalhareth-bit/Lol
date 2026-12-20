@@ -334,7 +334,63 @@ export function PluginCenterView({ db, onUpdateDb, onNotify }: PluginCenterViewP
               <span>مفاتيح الخادم ({activeCloudCount}/{envRows.length})</span>
               {showEnvMatrix ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                const snippet = [
+                  'GEMINI_API_KEY=',
+                  'GROQ_API_KEY=',
+                  'OPENROUTER_API_KEY=',
+                  'DEEPSEEK_API_KEY=',
+                  'HF_TOKEN=',
+                  'TELEGRAM_BOT_TOKEN=',
+                  'TELEGRAM_CHAT_ID=',
+                  'OLLAMA_BASE_URL=http://localhost:11434',
+                ].join('\n');
+                void navigator.clipboard.writeText(snippet);
+                onNotify('تم نسخ قالب مفاتيح .env — الصقه بملف .env على جهازك.', 'success');
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-elevated)] px-3 py-2 text-xs font-semibold text-[var(--studio-text)] hover:border-emerald-500/60 transition whitespace-nowrap"
+            >
+              <Copy className="h-3.5 w-3.5 text-emerald-400" />
+              <span>نسخ قالب .env</span>
+            </button>
           </div>
+        </div>
+
+        {/* One-Click Production Pipeline Selector */}
+        <div className="grid gap-2 sm:grid-cols-4 text-xs">
+          {(
+            [
+              { id: 'auto-free', title: 'Auto-Fallback الذكي', desc: 'Gemini ← سحابي ← Ollama ← مجاني', color: 'border-cyan-500/40' },
+              { id: 'pollinations', title: 'مجاني بدون مفتاح', desc: 'Pollinations فوري دائماً', color: 'border-emerald-500/40' },
+              { id: 'ollama', title: 'محلي أوفلاين (Ollama)', desc: 'خصوصية كاملة بدون إنترنت', color: 'border-amber-500/40' },
+              { id: 'gemini', title: 'Gemini الاحترافي', desc: 'أقوى فهم للهجة العراقية', color: 'border-blue-500/40' },
+            ] as const
+          ).map((mode) => {
+            const active = db.settings.preferredProvider === mode.id;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                onClick={() => {
+                  onUpdateDb((p) => ({ ...p, settings: { ...p.settings, preferredProvider: mode.id } }));
+                  onNotify(`تم ضبط مسار الإنتاج الافتراضي على: ${mode.title}`, 'success');
+                }}
+                className={`studio-press rounded-xl border p-2.5 text-start transition ${
+                  active
+                    ? `${mode.color} bg-[var(--studio-elevated)] ring-1 ring-[var(--laser-2)]`
+                    : 'border-[var(--studio-border)] bg-[var(--studio-bg)]/60 hover:border-[var(--studio-border-strong)]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-[var(--studio-text)] truncate">{mode.title}</span>
+                  {active && <span className="text-[10px] font-bold text-emerald-400 shrink-0">نشط</span>}
+                </div>
+                <div className="mt-0.5 text-[10.5px] text-[var(--studio-muted)] truncate">{mode.desc}</div>
+              </button>
+            );
+          })}
         </div>
 
         {/* Live Health Check Diagnostic Panel */}

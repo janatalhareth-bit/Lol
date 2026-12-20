@@ -56,6 +56,7 @@ import {
 } from 'lucide-react';
 import { CloudSyncButton } from './components/CloudSyncButton';
 import { CommandPalette } from './components/CommandPalette';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { ToastContainer, type ToastMessage } from './components/Toast';
@@ -883,7 +884,7 @@ export default function App() {
                         handleNavigate(g.items[0].id);
                       }
                     }}
-                    className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+                    className={`studio-tab rounded-lg px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
                       active
                         ? 'bg-[var(--laser-1)] text-white shadow-sm'
                         : 'text-[var(--studio-muted)] hover:text-[var(--studio-text)] hover:bg-[var(--studio-elevated)]'
@@ -1003,9 +1004,9 @@ export default function App() {
                     key={it.id}
                     type="button"
                     onClick={() => handleNavigate(it.id)}
-                    className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition whitespace-nowrap ${
+                    className={`studio-tab shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold whitespace-nowrap ${
                       active
-                        ? 'bg-[var(--studio-elevated)] text-[var(--laser-1)] dark:text-[var(--laser-2)] border border-[var(--studio-border-strong)]'
+                        ? 'studio-tab-active bg-[var(--studio-elevated)] text-[var(--laser-1)] dark:text-[var(--laser-2)] border border-[var(--studio-border-strong)]'
                         : 'text-[var(--studio-muted)] hover:text-[var(--studio-text)] border border-transparent'
                     }`}
                   >
@@ -1094,11 +1095,11 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleNavigate('vault')}
-                  className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-elevated)] px-3 py-2 text-xs font-bold hover:border-[var(--laser-1)] transition flex items-center justify-center gap-1.5"
+                  onClick={() => handleNavigate('director')}
+                  className="studio-press rounded-xl border border-[var(--studio-border)] bg-[var(--studio-elevated)] px-3 py-2 text-xs font-bold hover:border-[var(--laser-2)] flex items-center justify-center gap-1.5"
                 >
-                  <FolderArchive className="h-3.5 w-3.5 text-[var(--laser-1)]" />
-                  تنزيل المشروع ZIP
+                  <Clapperboard className="h-3.5 w-3.5 text-amber-400" />
+                  المخرج السينمائي
                 </button>
               </div>
             </div>
@@ -1125,10 +1126,11 @@ export default function App() {
             )}
 
           <div key={section} className="animate-view space-y-4">
+          <ErrorBoundary resetKey={section} onReset={() => setSection('command')}>
           <Suspense
             fallback={
               <div className="studio-panel rounded-2xl p-10 text-center space-y-2">
-                <div className="mx-auto h-7 w-7 animate-spin rounded-full border-2 border-[var(--accent-primary)] border-t-transparent" />
+                <div className="mx-auto h-7 w-7 animate-spin rounded-full border-2 border-[var(--laser-2)] border-t-transparent" />
                 <div className="text-xs font-bold text-[var(--studio-muted)]">جارٍ تحميل القسم بسرعة...</div>
               </div>
             }
@@ -1438,6 +1440,7 @@ export default function App() {
             />
           )}
           </Suspense>
+          </ErrorBoundary>
           </div>
         </main>
       </div>
@@ -1446,11 +1449,11 @@ export default function App() {
       <nav className="lg:hidden no-print fixed bottom-0 inset-x-0 z-30 studio-glass border-t flex items-center justify-around px-1 py-1.5">
         {(
           [
-            { id: 'dashboard', label: 'الرئيسية', icon: BarChart3 },
             { id: 'command', label: 'القيادة', icon: Sparkles },
             { id: 'editor', label: 'المحرر', icon: Film },
+            { id: 'director', label: 'المخرج', icon: Clapperboard },
             { id: 'quotations', label: 'الفواتير', icon: FileCheck2 },
-            { id: 'social', label: 'النشر', icon: Share2 },
+            { id: 'plugins', label: 'المزودات', icon: Plug },
           ] as { id: StudioSection; label: string; icon: typeof Sparkles }[]
         ).map((item) => {
           const Icon = item.icon;
