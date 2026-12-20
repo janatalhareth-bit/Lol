@@ -303,20 +303,6 @@ export function HollywoodEditorView({
         ctx.translate(sx, sy);
       }
 
-      // BPM-synced impact micro-shake across the frame
-      const shakeEnabled = Boolean(activeProject.impactShake);
-      if (shakeEnabled) {
-        const bpm = activeProject.bpm || 120;
-        const beatDur = 60 / Math.max(60, Math.min(200, bpm));
-        const beatPhase = (timeSec % beatDur) / beatDur;
-        const impulse = beatPhase < 0.2 ? Math.pow(1 - beatPhase / 0.2, 2) : 0;
-        const amp = Math.min(w, h) * 0.014 * impulse;
-        const sx = Math.sin(timeSec * 89.3) * amp;
-        const sy = Math.cos(timeSec * 113.7) * amp;
-        ctx.save();
-        ctx.translate(sx, sy);
-      }
-
       // Determine drawable media (image OR real HTMLVideoElement)
       let drawable: HTMLImageElement | HTMLVideoElement | null = null;
       let mw = 0;

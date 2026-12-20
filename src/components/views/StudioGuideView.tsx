@@ -124,60 +124,6 @@ export function StudioGuideView({ db, onUpdateDb, onNotify }: Props) {
       setCryptoBusy(false);
     }
   };
-  const [backupPassword, setBackupPassword] = useState('');
-  const [cryptoBusy, setCryptoBusy] = useState(false);
-
-  const handleEncryptedExport = async () => {
-    setCryptoBusy(true);
-    try {
-      await exportEncryptedBackup(db, backupPassword.trim());
-      onUpdateDb((prev) => ({
-        ...prev,
-        settings: { ...prev.settings, lastBackupAt: new Date().toISOString() },
-      }));
-      onNotify('تم تصدير النسخة المشفّرة AES-256 بصيغة (.jhb) بنجاح!', 'success');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'تعذر تشفير النسخة الاحتياطية.', 'error');
-    } finally {
-      setCryptoBusy(false);
-    }
-  };
-
-  const handleEncryptedRestore = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setCryptoBusy(true);
-    try {
-      const incoming = await decryptBackupFile(file, backupPassword.trim());
-      const mergeById = <T extends { id: string }>(baseList: T[], addList?: T[]) => {
-        if (!Array.isArray(addList)) return baseList;
-        const seen = new Set(baseList.map((i) => i.id));
-        return [...addList.filter((i) => i && typeof i.id === 'string' && !seen.has(i.id)), ...baseList];
-      };
-      onUpdateDb((prev) => ({
-        ...prev,
-        productLibrary: mergeById(prev.productLibrary, incoming.productLibrary),
-        notes: mergeById(prev.notes, incoming.notes),
-        quotations: mergeById(prev.quotations, incoming.quotations),
-        customers: mergeById(prev.customers, incoming.customers),
-        socialPosts: mergeById(prev.socialPosts, incoming.socialPosts),
-        projects: mergeById(prev.projects, incoming.projects),
-        warranties: mergeById(prev.warranties ?? [], incoming.warranties),
-        customLuts: mergeById(prev.customLuts ?? [], incoming.customLuts),
-        deliveries: mergeById(prev.deliveries ?? [], incoming.deliveries),
-        workshopTickets: mergeById(prev.workshopTickets ?? [], incoming.workshopTickets),
-        bundles: mergeById(prev.bundles ?? [], incoming.bundles),
-        suppliers: mergeById(prev.suppliers ?? [], incoming.suppliers),
-        purchaseOrders: mergeById(prev.purchaseOrders ?? [], incoming.purchaseOrders),
-      }));
-      onNotify('تم فك تشفير النسخة (.jhb) ودمج بياناتك بنجاح!', 'success');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'تعذر فك تشفير الملف.', 'error');
-    } finally {
-      setCryptoBusy(false);
-    }
-  };
 
   const runFullDiagnostics = async () => {
     setDiagLoading(true);
