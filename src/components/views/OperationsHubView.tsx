@@ -525,15 +525,29 @@ export function OperationsHubView({ db, onUpdateDb, onNavigate, onNotify }: Prop
           </div>
 
           {printTicket && (
-            <div className="hidden print:block fixed inset-0 bg-white text-slate-900 p-8 z-50">
-              <h1 className="text-2xl font-black mb-2">{db.settings.companyNameAr} — وصل استلام ورشة</h1>
-              <p className="text-sm mb-4">رقم التذكرة: {printTicket.ticketNo} · التاريخ: {printTicket.receivedDate}</p>
-              <div className="border border-slate-300 rounded-xl p-4 space-y-2 text-sm">
-                <div><strong>الزبون:</strong> {printTicket.customerName} ({printTicket.customerPhone})</div>
-                <div><strong>الجهاز:</strong> {printTicket.deviceName} {printTicket.serialNumber ? `· SN: ${printTicket.serialNumber}` : ''}</div>
-                <div><strong>وصف العطل/العمل:</strong> {printTicket.issueDescription}</div>
+            <div className="hidden print:block fixed inset-0 bg-white text-slate-900 p-8 z-50 space-y-5">
+              <div className="flex items-center justify-between border-b-2 border-blue-900 pb-3">
+                <div>
+                  <h1 className="text-2xl font-black text-blue-950">{db.settings.companyNameAr} — وصل استلام وتسليم ورشة</h1>
+                  <p className="text-xs text-slate-600 mt-0.5">هاتف وواتساب: {db.settings.phone} · {db.branches.map((b) => b.addressAr).join(' | ')}</p>
+                </div>
+                <div className="text-left font-mono-tech text-xs">
+                  <div className="font-black text-base text-blue-900">{printTicket.ticketNo}</div>
+                  <div>{printTicket.receivedDate}</div>
+                </div>
+              </div>
+              <div className="border border-slate-300 rounded-xl p-5 space-y-2.5 text-sm">
+                <div><strong>الزبون:</strong> {printTicket.customerName} {printTicket.customerPhone ? `(${printTicket.customerPhone})` : ''}</div>
+                <div><strong>الجهاز / الموديل:</strong> {printTicket.deviceName} {printTicket.serialNumber ? `· SN: ${printTicket.serialNumber}` : ''}</div>
+                <div><strong>حالة الجهاز:</strong> {TICKET_STATUS_META[printTicket.status].label}</div>
+                <div><strong>وصف العطل / العمل المطلوب:</strong> {printTicket.issueDescription}</div>
                 {printTicket.partsUsed && <div><strong>القطع المستخدمة:</strong> {printTicket.partsUsed}</div>}
-                <div><strong>الكلفة التقديرية:</strong> ${printTicket.costUsd}</div>
+                <div><strong>الكلفة التقديرية / النهائية:</strong> <span className="font-mono-tech font-bold">${printTicket.costUsd.toFixed(2)}</span> ({Math.round(printTicket.costUsd * db.settings.exchangeRate).toLocaleString('en-US')} د.ع)</div>
+                {printTicket.notes && <div><strong>ملاحظات:</strong> {printTicket.notes}</div>}
+              </div>
+              <div className="grid grid-cols-2 gap-8 pt-12 text-center text-xs font-bold text-slate-700">
+                <div className="border-t border-dashed border-slate-400 pt-2">توقيع المستلم (الزبون)</div>
+                <div className="border-t border-dashed border-slate-400 pt-2">ختم وتوقيع ورشة {db.settings.companyNameAr}</div>
               </div>
             </div>
           )}

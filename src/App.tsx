@@ -1324,9 +1324,23 @@ export default function App() {
               activeProject={activeProject}
               settings={db.settings}
               projects={db.projects}
+              productLibrary={db.productLibrary || []}
               onSelectProject={(projectId) => {
                 setDb((prev) => ({ ...prev, activeProjectId: projectId }));
                 notify('تم التبديل إلى المشروع المحدد.', 'info');
+              }}
+              onDuplicateProject={(projectId) => {
+                const src = db.projects.find((p) => p.id === projectId);
+                if (!src) return;
+                const clone: StudioProject = {
+                  ...src,
+                  id: `proj-${Date.now()}`,
+                  title: `${src.title} (نسخة)`,
+                  createdAt: new Date().toISOString(),
+                  updatedAt: new Date().toISOString(),
+                };
+                handleSaveNewProject(clone);
+                notify(`تم نسخ المشروع «${src.title}» بنجاح!`, 'success');
               }}
               onCreateNewProject={() => {
                 const clone: StudioProject = {

@@ -44,6 +44,7 @@ import type {
   CustomLutPreset,
   LutPreset,
   MaskPreset,
+  ProductMediaItem,
   PromoBadgeId,
   StudioProject,
   StudioSettings,
@@ -57,10 +58,12 @@ interface HollywoodEditorViewProps {
   activeProject: StudioProject;
   settings: StudioSettings;
   projects?: StudioProject[];
+  productLibrary?: ProductMediaItem[];
   customLuts?: CustomLutPreset[];
   onSaveCustomLut?: (preset: CustomLutPreset) => void;
   onDeleteCustomLut?: (id: string) => void;
   onSelectProject?: (projectId: string) => void;
+  onDuplicateProject?: (projectId: string) => void;
   onCreateNewProject?: () => void;
   onUpdateProject: (project: StudioProject) => void;
   onNotify: (msg: string, type?: 'success' | 'error' | 'info') => void;
@@ -121,10 +124,12 @@ export function HollywoodEditorView({
   activeProject,
   settings,
   projects,
+  productLibrary = [],
   customLuts = [],
   onSaveCustomLut,
   onDeleteCustomLut,
   onSelectProject,
+  onDuplicateProject,
   onCreateNewProject,
   onUpdateProject,
   onNotify,
@@ -177,6 +182,8 @@ export function HollywoodEditorView({
   const [promoOldPrice, setPromoOldPrice] = useState('$185');
   const [promoNewPrice, setPromoNewPrice] = useState('$149');
   const [promoBadge, setPromoBadge] = useState('كمية محدودة · توصيل مجاني');
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [archiveQuery, setArchiveQuery] = useState('');
   const [voicePeaks, setVoicePeaks] = useState<number[]>([]);
   const [musicPeaks, setMusicPeaks] = useState<number[]>([]);
   const [newTplName, setNewTplName] = useState('');
@@ -1180,6 +1187,11 @@ export function HollywoodEditorView({
         showProgressBar: activeProject.showProgressBar,
         ctaFlashEnd: activeProject.ctaFlashEnd,
         filmGrain: activeProject.filmGrain,
+        voiceVolume: activeProject.voiceVolume,
+        musicVolume: activeProject.musicVolume,
+        autoDucking: activeProject.autoDucking,
+        voiceNoiseFilter: activeProject.voiceNoiseFilter,
+        exportQuality: activeProject.exportQuality,
         fadeOutClips: activeProject.fadeOutClips,
         lowerThirdEnabled: activeProject.lowerThirdEnabled,
         logoCorner: activeProject.logoCorner,
@@ -2561,6 +2573,30 @@ export function HollywoodEditorView({
                   </option>
                 ))}
               </select>
+              {onDuplicateProject && (
+                <button
+                  type="button"
+                  onClick={() => onDuplicateProject(activeProject.id)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-elevated)] px-2.5 py-2 text-xs font-bold text-cyan-500 hover:border-cyan-500/40 whitespace-nowrap"
+                  title="تكرار المشروع الحالي"
+                >
+                  <CopyPlus className="h-3.5 w-3.5" />
+                  <span>نسخ</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setArchiveOpen((s) => !s)}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-2 text-xs font-bold whitespace-nowrap transition ${
+                  archiveOpen
+                    ? 'border-[var(--laser-2)] bg-[var(--laser-1)] text-white'
+                    : 'border-[var(--studio-border)] bg-[var(--studio-elevated)] text-[var(--studio-text)] hover:border-cyan-500/40'
+                }`}
+                title="عرض وبحث أرشيف مشاريع الفيديو"
+              >
+                <Film className="h-3.5 w-3.5" />
+                <span>المشاريع ({projects.length})</span>
+              </button>
               {onCreateNewProject && (
                 <button
                   type="button"
@@ -2817,6 +2853,69 @@ export function HollywoodEditorView({
           </button>
         </div>
       </div>
+
+      {/* Collapsible Video Projects Archive Drawer */}
+      {archiveOpen && projects && projects.length > 0 && (
+        <div className="studio-panel rounded-2xl p-4 space-y-3 animate-view">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-black text-[var(--studio-text)]">أرشيف مشاريع الفيديو ({projects.length})</span>
+            <input
+              value={archiveQuery}
+              onChange={(e) => setArchiveQuery(e.target.value)}
+              placeholder="ابحث باسم المشروع..."
+              className="w-56 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2.5 py-1.5 text-xs text-[var(--studio-text)]"
+            />
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {projects
+              .filter((p) => !archiveQuery.trim() || p.title.toLowerCase().includes(archiveQuery.toLowerCase()))
+              .map((p) => {
+                const pDur = p.clips.reduce((acc, c) => acc + c.durationSec / Math.max(0.5, c.speed), 0);
+                const active = p.id === activeProject.id;
+                return (
+                  <div
+                    key={p.id}
+                    className={`rounded-xl border p-2.5 space-y-2 text-[11px] transition ${
+                      active
+                        ? 'border-[var(--laser-2)] bg-[var(--studio-elevated)]'
+                        : 'border-[var(--studio-border)] bg-[var(--studio-bg)]/60'
+                    }`}
+                  >
+                    <div className="font-bold text-[var(--studio-text)] truncate" title={p.title}>{p.title}</div>
+                    <div className="flex items-center justify-between text-[10px] text-[var(--studio-muted)] font-mono-tech tabular-nums">
+                      <span>{p.clips.length} مشهد · {formatTimecode(pDur)}</span>
+                      <span>{p.aspectRatio}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {onSelectProject && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectProject(p.id);
+                            setArchiveOpen(false);
+                          }}
+                          className="flex-1 rounded-lg bg-[var(--laser-1)] py-1 text-[10px] font-bold text-white hover:opacity-90"
+                        >
+                          {active ? 'مفتوح حالياً' : 'فتح'}
+                        </button>
+                      )}
+                      {onDuplicateProject && (
+                        <button
+                          type="button"
+                          onClick={() => onDuplicateProject(p.id)}
+                          className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-elevated)] px-2 py-1 text-[10px] font-bold text-cyan-500 hover:border-cyan-400"
+                          title="نسخ المشروع"
+                        >
+                          نسخ
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      )}
 
       {/* Main Workspace */}
       <div className="grid gap-4 lg:grid-cols-12">
@@ -4030,6 +4129,40 @@ export function HollywoodEditorView({
                 {/* VS Reel Comparison Generator */}
                 <div className="rounded-xl border border-cyan-500/30 bg-cyan-500/5 p-3 space-y-2 text-[10.5px]">
                   <div className="font-bold text-cyan-600 dark:text-cyan-300">مقارنة مضختين داخل الفيديو (VS Reel)</div>
+                  {productLibrary.length > 0 && (
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <select
+                        defaultValue=""
+                        onChange={(e) => {
+                          const p = productLibrary.find((x) => x.id === e.target.value);
+                          if (!p) return;
+                          setVsNameA(p.nameAr.slice(0, 26));
+                          setVsSpecA((p.specs || p.brand).slice(0, 38));
+                        }}
+                        className="rounded-lg border border-cyan-500/30 bg-[var(--studio-bg)] px-1.5 py-1 text-[10px] text-[var(--studio-text)]"
+                      >
+                        <option value="">اسحب منتج 1...</option>
+                        {productLibrary.map((p) => (
+                          <option key={p.id} value={p.id}>{p.nameAr}</option>
+                        ))}
+                      </select>
+                      <select
+                        defaultValue=""
+                        onChange={(e) => {
+                          const p = productLibrary.find((x) => x.id === e.target.value);
+                          if (!p) return;
+                          setVsNameB(p.nameAr.slice(0, 26));
+                          setVsSpecB((p.specs || p.brand).slice(0, 38));
+                        }}
+                        className="rounded-lg border border-emerald-500/30 bg-[var(--studio-bg)] px-1.5 py-1 text-[10px] text-[var(--studio-text)]"
+                      >
+                        <option value="">اسحب منتج 2...</option>
+                        {productLibrary.map((p) => (
+                          <option key={p.id} value={p.id}>{p.nameAr}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                   <div className="grid grid-cols-2 gap-1.5">
                     <input value={vsNameA} onChange={(e) => setVsNameA(e.target.value)} placeholder="المنتج الأول" className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2 py-1 text-[var(--studio-text)]" />
                     <input value={vsNameB} onChange={(e) => setVsNameB(e.target.value)} placeholder="المنتج الثاني" className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2 py-1 text-[var(--studio-text)]" />
@@ -4048,6 +4181,23 @@ export function HollywoodEditorView({
                 {/* Instant Promo / Discount Offer Card */}
                 <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-3 space-y-2 text-[10.5px]">
                   <div className="font-bold text-rose-500 dark:text-rose-300">صانع بطاقة العرض والخصم الفوري</div>
+                  {productLibrary.length > 0 && (
+                    <select
+                      defaultValue=""
+                      onChange={(e) => {
+                        const p = productLibrary.find((x) => x.id === e.target.value);
+                        if (!p) return;
+                        setPromoTitle(`عرض ${p.nameAr.slice(0, 24)}`);
+                        setPromoBadge(`${p.brand} · توصيل مجاني لبغداد`);
+                      }}
+                      className="w-full rounded-lg border border-rose-500/30 bg-[var(--studio-bg)] px-2 py-1 text-[10px] text-[var(--studio-text)]"
+                    >
+                      <option value="">اسحب منتج من المكتبة تلقائياً...</option>
+                      {productLibrary.map((p) => (
+                        <option key={p.id} value={p.id}>{p.nameAr} ({p.brand})</option>
+                      ))}
+                    </select>
+                  )}
                   <input value={promoTitle} onChange={(e) => setPromoTitle(e.target.value)} placeholder="عنوان العرض" className="w-full rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2 py-1 text-[var(--studio-text)]" />
                   <div className="grid grid-cols-2 gap-1.5">
                     <input value={promoOldPrice} onChange={(e) => setPromoOldPrice(e.target.value)} placeholder="السعر قبل" className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2 py-1 font-mono-tech text-[var(--studio-text)]" />

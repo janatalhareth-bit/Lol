@@ -1636,6 +1636,28 @@ export function QuotationProMaxView({ db, onUpdateDb, onNotify }: QuotationProMa
                       className={`${inputCls} font-mono-tech tabular-nums`}
                     />
                   </label>
+                  <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-bg)]/60 px-2.5 py-2 text-[10.5px]">
+                    <div className="flex items-center gap-1">
+                      <span className="text-[var(--studio-muted)] font-semibold">صرف سريع:</span>
+                      {[1500, 1510, 1520, 1530].map((rate) => (
+                        <button
+                          key={rate}
+                          type="button"
+                          onClick={() => setDoc((d) => ({ ...d, exchangeRate: rate }))}
+                          className={`rounded-md px-1.5 py-0.5 font-mono-tech font-bold border transition ${
+                            doc.exchangeRate === rate
+                              ? 'border-[var(--laser-2)] bg-[var(--laser-1)] text-white'
+                              : 'border-[var(--studio-border)] bg-[var(--studio-elevated)] text-[var(--studio-muted)] hover:text-[var(--studio-text)]'
+                          }`}
+                        >
+                          {rate}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="font-mono-tech tabular-nums text-emerald-600 dark:text-emerald-400 font-bold">
+                      ربح تقديري ({calcMarginPct}%): ${(totalUsd * (calcMarginPct / 100)).toFixed(1)}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="pt-3 border-t border-[var(--studio-border)] space-y-3">
