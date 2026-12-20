@@ -55,6 +55,11 @@ function hydrate(raw: Partial<StudioDatabase> | null | undefined): StudioDatabas
     activityLog: Array.isArray(raw.activityLog) ? raw.activityLog : [],
     warranties: Array.isArray(raw.warranties) ? raw.warranties : [],
     customLuts: Array.isArray(raw.customLuts) ? raw.customLuts : [],
+    deliveries: Array.isArray(raw.deliveries) ? raw.deliveries : [],
+    workshopTickets: Array.isArray(raw.workshopTickets) ? raw.workshopTickets : [],
+    bundles: Array.isArray(raw.bundles) ? raw.bundles : [],
+    suppliers: Array.isArray(raw.suppliers) ? raw.suppliers : [],
+    purchaseOrders: Array.isArray(raw.purchaseOrders) ? raw.purchaseOrders : [],
     editorTemplates: Array.isArray(raw.editorTemplates) ? raw.editorTemplates : [],
     customPlugins: Array.isArray(raw.customPlugins) ? raw.customPlugins : [],
   };
@@ -166,5 +171,10 @@ export async function mergeStudioBackup(current: StudioDatabase, file: File): Pr
     projects: mergeById(current.projects, incoming.projects),
     warranties: mergeById(current.warranties ?? [], incoming.warranties),
     customLuts: mergeById(current.customLuts ?? [], incoming.customLuts),
+    deliveries: mergeById(current.deliveries ?? [], incoming.deliveries),
+    workshopTickets: mergeById(current.workshopTickets ?? [], incoming.workshopTickets),
+    bundles: mergeById(current.bundles ?? [], incoming.bundles),
+    suppliers: mergeById(current.suppliers ?? [], incoming.suppliers),
+    purchaseOrders: mergeById(current.purchaseOrders ?? [], incoming.purchaseOrders),
   };
 }

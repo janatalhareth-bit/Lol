@@ -136,6 +136,13 @@ export function HollywoodEditorView({
   const [cuttingSilence, setCuttingSilence] = useState(false);
   const [generatingMusicId, setGeneratingMusicId] = useState<string | null>(null);
   const [newLutName, setNewLutName] = useState('');
+  const dragSubRef = useRef<{ active: boolean; startX: number; startY: number; baseX: number; baseY: number }>({
+    active: false,
+    startX: 0,
+    startY: 0,
+    baseX: 0,
+    baseY: 0,
+  });
   const [exportProgress, setExportProgress] = useState(0);
   const [timelineZoom, setTimelineZoom] = useState(1);
   const [undoStack, setUndoStack] = useState<StudioProject[]>([]);
@@ -282,6 +289,20 @@ export function HollywoodEditorView({
 
       const progress = Math.max(0, Math.min(1, localTime / Math.max(0.1, activeEffDur)));
 
+      // BPM-synced impact micro-shake across the frame
+      const shakeEnabled = Boolean(activeProject.impactShake);
+      if (shakeEnabled) {
+        const bpm = activeProject.bpm || 120;
+        const beatDur = 60 / Math.max(60, Math.min(200, bpm));
+        const beatPhase = (timeSec % beatDur) / beatDur;
+        const impulse = beatPhase < 0.2 ? Math.pow(1 - beatPhase / 0.2, 2) : 0;
+        const amp = Math.min(w, h) * 0.014 * impulse;
+        const sx = Math.sin(timeSec * 89.3) * amp;
+        const sy = Math.cos(timeSec * 113.7) * amp;
+        ctx.save();
+        ctx.translate(sx, sy);
+      }
+
       // Determine drawable media (image OR real HTMLVideoElement)
       let drawable: HTMLImageElement | HTMLVideoElement | null = null;
       let mw = 0;
@@ -413,9 +434,9 @@ export function HollywoodEditorView({
         ctx.font = `700 ${Math.round(Math.min(w, h) * 0.025)}px Cairo, sans-serif`;
         ctx.fillStyle = '#FFFFFF';
         ctx.textAlign = 'right';
-        ctx.fillText('قبل', Math.max(46, splitX - 14), h * 0.5);
+        ctx.fillText(activeProject.beforeLabel || 'قبل الفحص', Math.max(76, splitX - 14), h * 0.5);
         ctx.textAlign = 'left';
-        ctx.fillText('بعد', Math.min(w - 46, splitX + 14), h * 0.5);
+        ctx.fillText(activeProject.afterLabel || 'بعد التشغيل', Math.min(w - 76, splitX + 14), h * 0.5);
       }
 
       // Mask overlays
@@ -629,14 +650,18 @@ export function HollywoodEditorView({
       // Animated Subtitle (Hormozi Word-by-Word OR classic / reels-glow / emerald-box)
       const subText = (active.subtitle || '').trim();
       if (subText) {
+        const subScale = Math.max(0.7, Math.min(1.6, activeProject.subtitleScale || 1));
+        const subOffsetX = ((activeProject.subtitlePosX || 0) / 100) * w;
+        const subOffsetY = ((activeProject.subtitlePosY || 0) / 100) * h;
         ctx.save();
+        ctx.translate(subOffsetX, subOffsetY);
         if (activeProject.autoCaptionsHormozi) {
           const words = subText.split(/\s+/).filter(Boolean);
           const activeWordIdx = Math.min(words.length - 1, Math.floor(progress * words.length));
           const chunkStart = Math.floor(activeWordIdx / 4) * 4;
           const visibleWords = words.slice(chunkStart, chunkStart + 4);
           const localActive = activeWordIdx - chunkStart;
-          const fontSize = Math.round(Math.min(w, h) * 0.056);
+          const fontSize = Math.round(Math.min(w, h) * 0.056 * subScale);
           ctx.font = `900 ${fontSize}px Cairo, sans-serif`;
           ctx.direction = 'rtl';
           ctx.textAlign = 'center';
@@ -674,7 +699,7 @@ export function HollywoodEditorView({
           });
         } else {
           const subStyle: SubtitleStyle = activeProject.subtitleStyle || 'classic';
-          const fontSize = Math.round(Math.min(w, h) * (subStyle === 'reels-glow' ? 0.052 : 0.044));
+          const fontSize = Math.round(Math.min(w, h) * (subStyle === 'reels-glow' ? 0.052 : 0.044) * subScale);
           ctx.font = `800 ${fontSize}px Cairo, sans-serif`;
           ctx.textAlign = 'center';
           ctx.direction = 'rtl';
@@ -998,6 +1023,49 @@ export function HollywoodEditorView({
         ctx.fillStyle = '#34D399';
         ctx.font = `800 ${Math.round(w * 0.042)}px "IBM Plex Mono", monospace`;
         ctx.fillText(settings.phone, w / 2, h * 0.8);
+        ctx.restore();
+      }
+
+      // Promo Countdown Overlay
+      if (activeProject.countdownEnabled) {
+        const totalCountdown = Math.max(3, Math.min(120, Math.round(activeProject.countdownSeconds || 10)));
+        const remaining = Math.max(0, Math.ceil(totalCountdown - timeSec));
+        const mm = String(Math.floor(remaining / 60)).padStart(2, '0');
+        const ss = String(remaining % 60).padStart(2, '0');
+        const label = (activeProject.countdownText || 'ينتهي العرض خلال').trim();
+        const boxW = Math.round(w * 0.44);
+        const boxH = Math.round(Math.min(w, h) * 0.115);
+        const bx = Math.round((w - boxW) / 2);
+        const by = Math.round(h * 0.065);
+        const pulse = remaining <= 3 && remaining > 0 ? 1 + 0.05 * Math.sin(timeSec * 16) : 1;
+
+        ctx.save();
+        ctx.translate(bx + boxW / 2, by + boxH / 2);
+        ctx.scale(pulse, pulse);
+        ctx.translate(-(bx + boxW / 2), -(by + boxH / 2));
+
+        ctx.fillStyle = remaining <= 3 ? 'rgba(185, 28, 28, 0.92)' : 'rgba(6, 15, 32, 0.88)';
+        ctx.strokeStyle = remaining <= 3 ? '#fca5a5' : '#00e5ff';
+        ctx.lineWidth = Math.max(2, Math.round(Math.min(w, h) * 0.004));
+        ctx.beginPath();
+        ctx.roundRect(bx, by, boxW, boxH, Math.round(boxH * 0.28));
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.direction = 'rtl';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = `700 ${Math.round(boxH * 0.28)}px Cairo, sans-serif`;
+        ctx.fillText(label, bx + boxW / 2, by + boxH * 0.36);
+
+        ctx.direction = 'ltr';
+        ctx.fillStyle = remaining <= 3 ? '#fef08a' : '#38bdf8';
+        ctx.font = `900 ${Math.round(boxH * 0.44)}px "IBM Plex Mono", monospace`;
+        ctx.fillText(`${mm}:${ss}`, bx + boxW / 2, by + boxH * 0.82);
+        ctx.restore();
+      }
+
+      if (shakeEnabled) {
         ctx.restore();
       }
     },
@@ -2230,7 +2298,39 @@ export function HollywoodEditorView({
         {/* Live Canvas Monitor */}
         <div className="studio-panel flex flex-col justify-between gap-3 rounded-2xl p-4 lg:col-span-7">
           <div className="relative flex w-full items-center justify-center rounded-xl bg-[#03060C] p-3 border border-[var(--studio-border)]">
-            <canvas ref={canvasRef} className="max-h-[420px] w-auto max-w-full rounded-lg shadow-2xl" />
+            <canvas
+              ref={canvasRef}
+              className="max-h-[420px] w-auto max-w-full rounded-lg shadow-2xl cursor-grab active:cursor-grabbing touch-none"
+              title="اسحب فوق الشاشة لتغيير موضع الترجمة"
+              onPointerDown={(e) => {
+                dragSubRef.current = {
+                  active: true,
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  baseX: activeProject.subtitlePosX || 0,
+                  baseY: activeProject.subtitlePosY || 0,
+                };
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }}
+              onPointerMove={(e) => {
+                if (!dragSubRef.current.active) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                if (!rect.width || !rect.height) return;
+                const dx = ((e.clientX - dragSubRef.current.startX) / rect.width) * 100;
+                const dy = ((e.clientY - dragSubRef.current.startY) / rect.height) * 100;
+                const nextX = Math.max(-35, Math.min(35, Math.round(dragSubRef.current.baseX + dx)));
+                const nextY = Math.max(-65, Math.min(10, Math.round(dragSubRef.current.baseY + dy)));
+                if (nextX !== (activeProject.subtitlePosX || 0) || nextY !== (activeProject.subtitlePosY || 0)) {
+                  onUpdateProject({ ...activeProject, subtitlePosX: nextX, subtitlePosY: nextY });
+                }
+              }}
+              onPointerUp={() => {
+                dragSubRef.current.active = false;
+              }}
+              onPointerCancel={() => {
+                dragSubRef.current.active = false;
+              }}
+            />
             {showSafeZones && (
               <div className="pointer-events-none absolute inset-6 flex items-center justify-center">
                 <div className="h-full w-full max-w-[82%] border-2 border-dashed border-amber-400/70 rounded-lg relative">
@@ -2719,9 +2819,65 @@ export function HollywoodEditorView({
                   </label>
                   <label className="flex items-center gap-1.5 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2.5 py-2">
                     <input type="checkbox" checked={Boolean(activeProject.beforeAfterMode)} onChange={(e) => commitChange({ ...activeProject, beforeAfterMode: e.target.checked })} className="accent-amber-500" />
-                    <span>مقارنة قبل/بعد</span>
+                    <span>قالب قبل / بعد</span>
                   </label>
                 </div>
+                {activeProject.beforeAfterMode && (
+                  <div className="grid grid-cols-2 gap-2 text-[11px]">
+                    <input
+                      value={activeProject.beforeLabel || ''}
+                      onChange={(e) => commitChange({ ...activeProject, beforeLabel: e.target.value })}
+                      placeholder="قبل الفحص"
+                      className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2.5 py-1.5 text-[var(--studio-text)]"
+                    />
+                    <input
+                      value={activeProject.afterLabel || ''}
+                      onChange={(e) => commitChange({ ...activeProject, afterLabel: e.target.value })}
+                      placeholder="بعد التشغيل"
+                      className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2.5 py-1.5 text-[var(--studio-text)]"
+                    />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                  <label className="flex items-center gap-1.5 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2.5 py-2">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(activeProject.impactShake)}
+                      onChange={(e) => commitChange({ ...activeProject, impactShake: e.target.checked })}
+                      className="accent-cyan-400"
+                    />
+                    <span>اهتزاز نبضة (Beat Shake)</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2.5 py-2">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(activeProject.countdownEnabled)}
+                      onChange={(e) => commitChange({ ...activeProject, countdownEnabled: e.target.checked })}
+                      className="accent-rose-500"
+                    />
+                    <span>عداد عرض تنازلي</span>
+                  </label>
+                </div>
+                {activeProject.countdownEnabled && (
+                  <div className="grid grid-cols-3 gap-2 text-[11px]">
+                    <input
+                      value={activeProject.countdownText || ''}
+                      onChange={(e) => commitChange({ ...activeProject, countdownText: e.target.value })}
+                      placeholder="ينتهي العرض خلال"
+                      className="col-span-2 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2.5 py-1.5 text-[var(--studio-text)]"
+                    />
+                    <input
+                      type="number"
+                      min={3}
+                      max={120}
+                      value={activeProject.countdownSeconds ?? 10}
+                      onChange={(e) => commitChange({ ...activeProject, countdownSeconds: Number(e.target.value) || 10 })}
+                      className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2.5 py-1.5 font-mono-tech text-[var(--studio-text)]"
+                      title="مدة العداد بالثواني"
+                    />
+                  </div>
+                )}
 
                 <label className="block space-y-1 text-[11px] text-[var(--studio-muted)]">
                   <span>جسيمات سينمائية</span>
@@ -2839,6 +2995,33 @@ export function HollywoodEditorView({
                       <span>كابشن كلمة بكلمة</span>
                     </label>
                     <input type="color" value={activeProject.captionColor || '#facc15'} onChange={(e) => commitChange({ ...activeProject, captionColor: e.target.value })} className="h-6 w-8 rounded border-0 bg-transparent" />
+                  </div>
+                  <div className="space-y-1.5 rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)]/70 p-2">
+                    <div className="flex items-center justify-between text-[10px] text-[var(--studio-muted)]">
+                      <span>حجم وموضع الترجمة (اسحب النص أو حرّك)</span>
+                      <button
+                        type="button"
+                        onClick={() => commitChange({ ...activeProject, subtitlePosX: 0, subtitlePosY: 0, subtitleScale: 1 })}
+                        className="text-cyan-400 hover:underline"
+                      >
+                        توسيط
+                      </button>
+                    </div>
+                    <label className="flex items-center gap-2 text-[10px]">
+                      <span className="w-10">الحجم</span>
+                      <input type="range" min={0.7} max={1.6} step={0.05} value={activeProject.subtitleScale || 1} onChange={(e) => commitChange({ ...activeProject, subtitleScale: Number(e.target.value) })} className="flex-1 accent-cyan-400" />
+                      <span className="w-9 font-mono-tech text-end">{Math.round((activeProject.subtitleScale || 1) * 100)}%</span>
+                    </label>
+                    <label className="flex items-center gap-2 text-[10px]">
+                      <span className="w-10">أفقي</span>
+                      <input type="range" min={-35} max={35} step={1} value={activeProject.subtitlePosX || 0} onChange={(e) => commitChange({ ...activeProject, subtitlePosX: Number(e.target.value) })} className="flex-1 accent-blue-400" />
+                      <span className="w-9 font-mono-tech text-end">{activeProject.subtitlePosX || 0}%</span>
+                    </label>
+                    <label className="flex items-center gap-2 text-[10px]">
+                      <span className="w-10">عمودي</span>
+                      <input type="range" min={-65} max={10} step={1} value={activeProject.subtitlePosY || 0} onChange={(e) => commitChange({ ...activeProject, subtitlePosY: Number(e.target.value) })} className="flex-1 accent-emerald-400" />
+                      <span className="w-9 font-mono-tech text-end">{activeProject.subtitlePosY || 0}%</span>
+                    </label>
                   </div>
                   <div className="flex items-center justify-between gap-2 pt-1">
                     <label className="flex items-center gap-1.5 font-semibold">

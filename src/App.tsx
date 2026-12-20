@@ -6,6 +6,7 @@ import {
   Bot,
   Box,
   CalendarDays,
+  Camera,
   Clapperboard,
   CloudSun,
   Compass,
@@ -37,6 +38,7 @@ import {
   Settings,
   Share2,
   ShieldCheck,
+  ShoppingCart,
   Sparkles,
   Stamp,
   Star,
@@ -48,6 +50,7 @@ import {
   Wand2,
   Waves,
   Workflow,
+  Wrench,
   X,
   Zap,
 } from 'lucide-react';
@@ -56,8 +59,19 @@ import { CommandPalette } from './components/CommandPalette';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { ToastContainer, type ToastMessage } from './components/Toast';
+import { VoiceCommandButton } from './components/VoiceCommandButton';
 import { MasterCommandView } from './components/views/MasterCommandView';
 import { StudioAnalyticsView } from './components/views/StudioAnalyticsView';
+
+const OperationsHubView = lazy(() =>
+  import('./components/views/OperationsHubView').then((m) => ({ default: m.OperationsHubView }))
+);
+const SupplyHubView = lazy(() =>
+  import('./components/views/SupplyHubView').then((m) => ({ default: m.SupplyHubView }))
+);
+const CreativeSuiteProView = lazy(() =>
+  import('./components/views/CreativeSuiteProView').then((m) => ({ default: m.CreativeSuiteProView }))
+);
 
 const AdLabView = lazy(() => import('./components/views/AdLabView').then((m) => ({ default: m.AdLabView })));
 const AiAssistantsView = lazy(() =>
@@ -237,6 +251,7 @@ const NAV_GROUPS: NavGroup[] = [
     icon: Palette,
     items: [
       { id: 'social-designer', label: 'مصمم البوست والغلاف', icon: Palette },
+      { id: 'creative-suite', label: 'الأغلفة والصور وOCR والتفاوض', icon: Camera },
       { id: 'carousel', label: 'كاروسيل وكولاج + QR', icon: Layers },
       { id: 'image-studio', label: 'استوديو الصور ULTRA', icon: ImageIcon },
       { id: 'ad-lab', label: 'مختبر الإعلانات (×9)', icon: Clapperboard },
@@ -256,6 +271,8 @@ const NAV_GROUPS: NavGroup[] = [
     icon: FileCheck2,
     items: [
       { id: 'quotations', label: 'عروض الأسعار Pro', icon: FileCheck2 },
+      { id: 'operations', label: 'التوصيل والورشة والباقات', icon: Wrench },
+      { id: 'supply', label: 'الموردين والباركود والاستيراد', icon: ShoppingCart },
       { id: 'customers', label: 'دفتر الزبائن والتسليم', icon: Users },
       { id: 'product-library', label: 'مكتبة المنتجات (AI)', icon: PackagePlus },
       { id: 'pump-selector', label: 'مساعد اختيار المضخة', icon: Compass },
@@ -968,6 +985,8 @@ export default function App() {
                 <Keyboard className="h-4 w-4" />
               </button>
 
+              <VoiceCommandButton onNavigate={handleNavigate} onNotify={notify} />
+
               <CloudSyncButton db={db} onUpdateDb={setDb} onNotify={notify} />
 
               <PWAInstallButton lang={db.settings.language} />
@@ -1170,6 +1189,15 @@ export default function App() {
           )}
           {section === 'warranty' && (
             <WarrantyCertView db={db} onUpdateDb={setDb} onNotify={notify} />
+          )}
+          {section === 'operations' && (
+            <OperationsHubView db={db} onUpdateDb={setDb} onNavigate={handleNavigate} onNotify={notify} />
+          )}
+          {section === 'supply' && (
+            <SupplyHubView db={db} onUpdateDb={setDb} onNotify={notify} />
+          )}
+          {section === 'creative-suite' && (
+            <CreativeSuiteProView db={db} onUpdateDb={setDb} onNavigate={handleNavigate} onNotify={notify} />
           )}
           {section === 'print-kit' && (
             <PrintKitView db={db} onNotify={notify} />

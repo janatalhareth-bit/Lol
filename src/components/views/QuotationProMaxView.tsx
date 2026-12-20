@@ -147,6 +147,8 @@ export function QuotationProMaxView({ db, onUpdateDb, onNotify }: QuotationProMa
   const [sharingLink, setSharingLink] = useState(false);
   const [syncingApprovals, setSyncingApprovals] = useState(false);
   const [lastShareUrl, setLastShareUrl] = useState<string>('');
+  const [waParserOpen, setWaParserOpen] = useState(false);
+  const [waRawText, setWaRawText] = useState('');
   const [showCalc, setShowCalc] = useState(false);
   const [calcCostUsd, setCalcCostUsd] = useState<number>(100);
   const [calcMarginPct, setCalcMarginPct] = useState<number>(20);
@@ -1015,6 +1017,15 @@ export function QuotationProMaxView({ db, onUpdateDb, onNotify }: QuotationProMa
           </button>
           <button
             type="button"
+            onClick={() => setWaParserOpen((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-violet-500/40 bg-violet-500/15 px-2.5 py-2 text-xs font-bold text-violet-600 dark:text-violet-300 hover:bg-violet-500/25 whitespace-nowrap"
+            title="لصق رسالة واتساب لتحويلها لعرض سعر تلقائياً"
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+            <span>رسالة ← عرض</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setDoc((d) => ({ ...d, docLang: d.docLang === 'en' ? 'ar' : 'en' }))}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-elevated)] px-2.5 py-2 text-xs font-bold text-cyan-600 dark:text-cyan-400 hover:border-cyan-500/40 whitespace-nowrap"
             title="تبديل لغة الورقة عربي / إنجليزي"
@@ -1096,6 +1107,101 @@ export function QuotationProMaxView({ db, onUpdateDb, onNotify }: QuotationProMa
           </button>
         </div>
       </div>
+
+      {waParserOpen && (
+        <div className="no-print studio-panel rounded-2xl border border-violet-500/40 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-black text-violet-300">لصق رسالة واتساب ← عرض سعر جاهز</h3>
+              <p className="text-[11px] text-[var(--studio-muted)]">الصق رسالة الزبون (مثال: «السلام عليكم أريد مضختين غاطسة 2 حصان ومضخة حريق للبصرة 07701234567») وسأطابقها مع مخزنك فوراً.</p>
+            </div>
+            <button type="button" onClick={() => setWaParserOpen(false)} className="text-xs text-[var(--studio-muted)] hover:text-rose-400">إغلاق ×</button>
+          </div>
+          <textarea
+            value={waRawText}
+            onChange={(e) => setWaRawText(e.target.value)}
+            rows={3}
+            placeholder="الصق رسالة الزبون هنا..."
+            className={inputCls}
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const normalized = waRawText
+                  .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+                  .trim();
+                if (!normalized) {
+                  onNotify('الصق رسالة الزبون أولاً.', 'error');
+                  return;
+                }
+                const phoneMatch = normalized.match(/(07\d{9}|\+?964\s?7\d{9})/);
+                const cities = ['بغداد', 'البصرة', 'الموصل', 'أربيل', 'النجف', 'كربلاء', 'بابل', 'ديالى', 'الأنبار', 'واسط', 'ميسان', 'ذي قار', 'كركوك', 'السليمانية', 'صلاح الدين'];
+                const foundCity = cities.find((c) => normalized.includes(c));
+                const lines = normalized.split(/[\n،,+]+|(?:\sو\s)/).map((s) => s.trim()).filter(Boolean);
+                const parsedItems: QuotationProItem[] = [];
+                for (const line of lines) {
+                  const low = line.toLowerCase();
+                  let qty = 1;
+                  if (/(مضختين|قطعتين|عدد\s*2|اثنين|اثنتين|جهازين|ماطورين)/.test(low)) qty = 2;
+                  else if (/(ثلاث|ثلاثة|عدد\s*3)/.test(low)) qty = 3;
+                  else {
+                    const m = low.match(/\b(\d{1,3})\b/);
+                    if (m && !line.includes('07')) qty = Math.max(1, Number(m[1]) || 1);
+                  }
+                  const matchedProd = db.productLibrary.find((p) => {
+                    const words = `${p.nameAr} ${p.nameEn} ${p.category} ${p.brand}`
+                      .toLowerCase()
+                      .split(/\s+/)
+                      .filter((w) => w.length >= 3);
+                    const hits = words.filter((w) => low.includes(w));
+                    return hits.length >= 2 || (p.category && low.includes(p.category.split(' ')[1] || p.category));
+                  });
+                  if (matchedProd) {
+                    parsedItems.push({
+                      id: `wa-${Date.now()}-${parsedItems.length}`,
+                      nameAr: matchedProd.nameAr,
+                      nameEn: matchedProd.nameEn,
+                      brand: matchedProd.brand,
+                      specs: matchedProd.specs,
+                      imageUrl: matchedProd.imageUrl,
+                      quantity: qty,
+                      unitPriceUsd:
+                        typeof matchedProd.unitPriceUsd === 'number' && matchedProd.unitPriceUsd > 0
+                          ? matchedProd.unitPriceUsd
+                          : 100,
+                    });
+                  }
+                }
+                if (parsedItems.length === 0) {
+                  parsedItems.push({
+                    id: `wa-${Date.now()}-0`,
+                    nameAr: normalized.slice(0, 80),
+                    nameEn: 'Requested Item',
+                    specs: normalized.slice(0, 140),
+                    quantity: 1,
+                    unitPriceUsd: 0,
+                  });
+                }
+                setDoc((prev) => ({
+                  ...prev,
+                  customerPhone: phoneMatch ? phoneMatch[1].replace(/\s+/g, '') : prev.customerPhone,
+                  customerAddress: foundCity || prev.customerAddress,
+                  notesAr: normalized.slice(0, 260),
+                  items: parsedItems,
+                }));
+                setWaParserOpen(false);
+                setWaRawText('');
+                setActiveTab('items');
+                onNotify(`تم تجهيز عرض السعر (${parsedItems.length} بند) من رسالة الواتساب!`, 'success');
+              }}
+              className="rounded-xl bg-violet-600 hover:bg-violet-500 px-4 py-2 text-xs font-black text-white"
+            >
+              تحويل وتعبئة عرض السعر فوراً
+            </button>
+          </div>
+        </div>
+      )}
 
       {lastShareUrl && (
         <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-3.5 py-2 text-[11px]">

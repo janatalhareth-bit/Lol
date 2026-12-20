@@ -1,5 +1,6 @@
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
+import {PublicCatalogView} from './components/PublicCatalogView.tsx';
 import {PublicQuoteView} from './components/PublicQuoteView.tsx';
 import './index.css';
 
@@ -11,9 +12,16 @@ if (import.meta.env.DEV && typeof navigator !== 'undefined' && 'serviceWorker' i
   });
 }
 
-const sharedQuoteToken =
-  typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('quote')?.trim() : null;
+const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+const sharedQuoteToken = params?.get('quote')?.trim() || null;
+const publicCatalogId = params?.get('catalog')?.trim() || null;
 
 createRoot(document.getElementById('root')!).render(
-  sharedQuoteToken ? <PublicQuoteView token={sharedQuoteToken} /> : <App />
+  sharedQuoteToken ? (
+    <PublicQuoteView token={sharedQuoteToken} />
+  ) : publicCatalogId ? (
+    <PublicCatalogView ownerId={publicCatalogId} />
+  ) : (
+    <App />
+  )
 );

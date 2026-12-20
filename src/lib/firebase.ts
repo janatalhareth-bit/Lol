@@ -552,3 +552,94 @@ export async function syncSharedQuoteStatuses(
   );
   return updates;
 }
+
+export interface PublicCatalogSnapshot {
+  ownerId: string;
+  companyName: string;
+  companyPhone: string;
+  companyWhatsapp: string;
+  exchangeRate: number;
+  items: {
+    id: string;
+    nameAr: string;
+    nameEn: string;
+    brand: string;
+    category: string;
+    specs: string;
+    unitPriceUsd?: number;
+    stockQty?: number;
+    imageUrl?: string;
+  }[];
+}
+
+export async function publishPublicCatalog(
+  db: StudioDatabase
+): Promise<{ url: string; count: number }> {
+  const uid = firebaseAuth.currentUser?.uid;
+  if (!uid) {
+    throw new Error('سجّل الدخول بحساب Google من زر السحابة أولاً لنشر رابط الكتالوج.');
+  }
+
+  const available = db.productLibrary
+    .filter((p) => typeof p.stockQty !== 'number' || p.stockQty > 0)
+    .slice(0, 120)
+    .map((p) => ({
+      id: safeDocId(p.id),
+      nameAr: String(p.nameAr || '').slice(0, 160),
+      nameEn: String(p.nameEn || '').slice(0, 160),
+      brand: String(p.brand || '').slice(0, 80),
+      category: String(p.category || '').slice(0, 80),
+      specs: String(p.specs || '').slice(0, 500),
+      unitPriceUsd: typeof p.unitPriceUsd === 'number' && p.unitPriceUsd > 0 ? p.unitPriceUsd : 0,
+      stockQty: typeof p.stockQty === 'number' ? p.stockQty : -1,
+      imageUrl: p.imageUrl && !p.imageUrl.startsWith('data:') ? p.imageUrl.slice(0, 600) : '',
+    }));
+
+  const path = `public_catalog/${uid}`;
+  const ref = doc(firestoreDb, 'public_catalog', uid);
+  const updatable = {
+    companyName: (db.settings.companyNameAr || 'شركة جنة الحارث').slice(0, 160),
+    companyPhone: (db.settings.phone || '').slice(0, 40),
+    companyWhatsapp: (db.settings.whatsapp || '').slice(0, 40),
+    exchangeRate: Math.min(100000, Math.max(0, Number(db.settings.exchangeRate) || 1500)),
+    items: available,
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, updatable);
+    } else {
+      await setDoc(ref, {
+        ownerId: uid,
+        ...updatable,
+        createdAt: serverTimestamp(),
+      });
+    }
+    const url = `${window.location.origin}${window.location.pathname}?catalog=${encodeURIComponent(uid)}`;
+    return { url, count: available.length };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchPublicCatalog(ownerId: string): Promise<PublicCatalogSnapshot | null> {
+  if (!ownerId || !/^[a-zA-Z0-9_-]{4,128}$/.test(ownerId)) return null;
+  const path = `public_catalog/${ownerId}`;
+  try {
+    const snap = await getDoc(doc(firestoreDb, 'public_catalog', ownerId));
+    if (!snap.exists()) return null;
+    const d = snap.data();
+    return {
+      ownerId: String(d.ownerId || ownerId),
+      companyName: String(d.companyName || 'شركة جنة الحارث'),
+      companyPhone: String(d.companyPhone || ''),
+      companyWhatsapp: String(d.companyWhatsapp || ''),
+      exchangeRate: Number(d.exchangeRate) || 1500,
+      items: Array.isArray(d.items) ? (d.items as PublicCatalogSnapshot['items']) : [],
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, path);
+  }
+}

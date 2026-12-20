@@ -214,5 +214,34 @@ service cloud.firestore {
       );
       allow delete: if isValidId(shareToken) && isVerified() && isOwner(existing().ownerId);
     }
+
+    function isValidPublicCatalog(data, ownerId) {
+      return data.keys().hasAll(['ownerId', 'companyName', 'items', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'companyName', 'companyPhone', 'companyWhatsapp', 'exchangeRate', 'items', 'createdAt', 'updatedAt'])
+        && data.ownerId == ownerId
+        && data.ownerId == request.auth.uid
+        && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 160
+        && (!('companyPhone' in data) || (data.companyPhone is string && data.companyPhone.size() <= 40))
+        && (!('companyWhatsapp' in data) || (data.companyWhatsapp is string && data.companyWhatsapp.size() <= 40))
+        && (!('exchangeRate' in data) || (data.exchangeRate is number && data.exchangeRate >= 0 && data.exchangeRate <= 100000))
+        && data.items is list && data.items.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /public_catalog/{ownerId} {
+      allow get: if isValidId(ownerId);
+      allow list: if false;
+      allow create: if isValidId(ownerId) && isVerified() && isOwner(ownerId)
+        && isValidPublicCatalog(incoming(), ownerId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(ownerId) && isVerified() && isOwner(ownerId)
+        && isValidPublicCatalog(incoming(), ownerId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(ownerId) && isVerified() && isOwner(ownerId);
+    }
   }
 }

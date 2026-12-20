@@ -44,6 +44,9 @@ export type StudioSection =
   | 'video-radar'
   | 'daily-autopilot'
   | 'multi-arena'
+  | 'operations'
+  | 'supply'
+  | 'creative-suite'
   | 'settings';
 
 export type MotionPreset = 'static' | 'zoom-in' | 'zoom-out' | 'pan-left' | 'pan-right' | 'tilt-up';
@@ -167,6 +170,16 @@ export interface StudioProject {
   pipScale?: number; // 0.14..0.4
   snapEnabled?: boolean;
   voiceNoiseFilter?: boolean;
+  beatSyncEnabled?: boolean;
+  subtitleScale?: number; // 0.7..1.6
+  subtitlePosX?: number; // -35..35 (% offset)
+  subtitlePosY?: number; // -65..10 (% offset from bottom)
+  beforeLabel?: string;
+  afterLabel?: string;
+  countdownEnabled?: boolean;
+  countdownText?: string;
+  countdownSeconds?: number;
+  impactShake?: boolean;
   characterConsistencyNotes: string;
   productConsistencyNotes: string;
   clips: TimelineClip[];
@@ -422,6 +435,78 @@ export interface WarrantyRecord {
   createdAt: string;
 }
 
+export interface DeliveryScheduleItem {
+  id: string;
+  quoteNumber?: string;
+  customerName: string;
+  customerPhone: string;
+  address: string;
+  deliveryDate: string;
+  driverOrTech: string;
+  status: 'preparing' | 'on_the_way' | 'delivered';
+  notes?: string;
+  createdAt: string;
+}
+
+export interface WorkshopTicket {
+  id: string;
+  ticketNo: string;
+  customerName: string;
+  customerPhone: string;
+  deviceName: string;
+  serialNumber?: string;
+  issueDescription: string;
+  partsUsed?: string;
+  costUsd: number;
+  status: 'inspecting' | 'repairing' | 'ready' | 'delivered';
+  receivedDate: string;
+  notes?: string;
+  createdAt: string;
+}
+
+export interface ProductBundle {
+  id: string;
+  name: string;
+  description: string;
+  discountUsd: number;
+  items: {
+    productId?: string;
+    nameAr: string;
+    nameEn: string;
+    specs: string;
+    quantity: number;
+    unitPriceUsd: number;
+  }[];
+  createdAt: string;
+}
+
+export interface SupplierRecord {
+  id: string;
+  name: string;
+  countryOrCity: string;
+  phone: string;
+  brands: string;
+  notes?: string;
+  createdAt: string;
+}
+
+export interface PurchaseOrder {
+  id: string;
+  poNumber: string;
+  supplierName: string;
+  supplierPhone: string;
+  orderDate: string;
+  status: 'draft' | 'sent' | 'received';
+  items: {
+    productId?: string;
+    nameAr: string;
+    quantity: number;
+    unitCostUsd: number;
+  }[];
+  notes?: string;
+  createdAt: string;
+}
+
 export interface CustomLutPreset {
   id: string;
   name: string;
@@ -474,6 +559,11 @@ export interface StudioDatabase {
   activityLog?: ActivityLogItem[];
   warranties?: WarrantyRecord[];
   customLuts?: CustomLutPreset[];
+  deliveries?: DeliveryScheduleItem[];
+  workshopTickets?: WorkshopTicket[];
+  bundles?: ProductBundle[];
+  suppliers?: SupplierRecord[];
+  purchaseOrders?: PurchaseOrder[];
   editorTemplates?: {
     id: string;
     name: string;

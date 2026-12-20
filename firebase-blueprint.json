@@ -99,6 +99,22 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "quoteId", "quoteNumber", "docType", "status", "customerName", "currency", "totalUsd", "items", "createdAt", "updatedAt"]
+    },
+    "PublicCatalog": {
+      "title": "PublicCatalog",
+      "description": "Public read-only snapshot of available in-stock products accessible via QR link (no raw base64 blobs).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyName": { "type": "string", "maxLength": 160 },
+        "companyPhone": { "type": "string", "maxLength": 40 },
+        "companyWhatsapp": { "type": "string", "maxLength": 40 },
+        "exchangeRate": { "type": "number" },
+        "items": { "type": "array", "maxItems": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "companyName", "items", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -121,6 +137,10 @@
     "/shared_quotes/{shareToken}": {
       "schema": { "$ref": "#/entities/PublicSharedQuote" },
       "description": "Capability-link shareable quotation for customer preview and one-click approval (no collection listing)."
+    },
+    "/public_catalog/{ownerId}": {
+      "schema": { "$ref": "#/entities/PublicCatalog" },
+      "description": "Public QR digital catalog snapshot of available in-stock products."
     }
   }
 }
