@@ -169,6 +169,14 @@ export function HollywoodEditorView({
   const [transcribing, setTranscribing] = useState(false);
   const [splitPreview, setSplitPreview] = useState(false);
   const [splitPos, setSplitPos] = useState(50);
+  const [vsNameA, setVsNameA] = useState('مضخة تركية 2HP');
+  const [vsSpecA, setVsSpecA] = useState('دفع 42م · صوت هادئ · ضمان سنة');
+  const [vsNameB, setVsNameB] = useState('مضخة إيرانية 2HP');
+  const [vsSpecB, setVsSpecB] = useState('دفع 38م · سعر اقتصادي · فحص ورشة');
+  const [promoTitle, setPromoTitle] = useState('عرض خاص لفترة محدودة');
+  const [promoOldPrice, setPromoOldPrice] = useState('$185');
+  const [promoNewPrice, setPromoNewPrice] = useState('$149');
+  const [promoBadge, setPromoBadge] = useState('كمية محدودة · توصيل مجاني');
   const [voicePeaks, setVoicePeaks] = useState<number[]>([]);
   const [musicPeaks, setMusicPeaks] = useState<number[]>([]);
   const [newTplName, setNewTplName] = useState('');
@@ -1748,6 +1756,242 @@ export function HollywoodEditorView({
     URL.revokeObjectURL(url);
     void navigator.clipboard.writeText(captionPack);
     onNotify('تم تجهيز حزمة النشر (غلاف PNG + ترجمة SRT + كابشن وهاشتاغات عراقية نُسخت للحافظة)!', 'success');
+  };
+
+  const IRAQI_VIDEO_HOOKS = [
+    { label: 'ضعف المي بالسطح', text: 'إذا المي بالسطح ضعيف ويوجع راسك... هذا الحل النهائي من جنة الحارث!' },
+    { label: 'مضخات غاطسة', text: 'غاطسة أصلية تتحمل الشغل الثقيل وما تحمى... مفحوصة ومضمونة ١٠٠٪!' },
+    { label: 'منظومات حريق', text: 'سلامة مشروعك ما بيها مزاح! منظومات حريق معتمدة وتنفيذ هندسي كامل.' },
+    { label: 'مضخات زفت ودهن', text: 'تحتاج مضخة زفت أو دهن للورش والمصانع؟ عدنا الأصلية جاهزة للتسليم الفوري!' },
+    { label: 'توصيل مجاني بغداد', text: 'اطلبها هسه وتوصلك مجاناً لباب بيتك أو موقعك داخل بغداد!' },
+  ];
+
+  const appendVsComparisonClip = () => {
+    const { w, h } = getCanvasSize(activeProject.aspectRatio);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+
+    const bg = ctx.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, '#040914');
+    bg.addColorStop(1, '#09152b');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    const base = Math.min(w, h);
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#00e5ff';
+    ctx.font = `800 ${Math.round(base * 0.055)}px Cairo, sans-serif`;
+    ctx.fillText('مقارنة سريعة — يا هو يناسبك أكثر؟', w / 2, h * 0.14);
+
+    // Card A
+    const pad = w * 0.06;
+    const cardW = w - pad * 2;
+    const cardH = h * 0.25;
+    ctx.fillStyle = 'rgba(0, 114, 255, 0.22)';
+    ctx.strokeStyle = '#00e5ff';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(pad, h * 0.22, cardW, cardH, 24);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 ${Math.round(base * 0.052)}px Cairo, sans-serif`;
+    ctx.fillText(vsNameA, w / 2, h * 0.31);
+    ctx.fillStyle = '#bae6fd';
+    ctx.font = `600 ${Math.round(base * 0.032)}px Cairo, sans-serif`;
+    ctx.fillText(vsSpecA, w / 2, h * 0.39);
+
+    // VS badge
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.arc(w / 2, h * 0.515, Math.round(base * 0.055), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.direction = 'ltr';
+    ctx.fillStyle = '#09111f';
+    ctx.font = `900 ${Math.round(base * 0.044)}px "IBM Plex Mono", monospace`;
+    ctx.fillText('VS', w / 2, h * 0.515 + base * 0.016);
+
+    // Card B
+    ctx.direction = 'rtl';
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.2)';
+    ctx.strokeStyle = '#10f5a0';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(pad, h * 0.56, cardW, cardH, 24);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 ${Math.round(base * 0.052)}px Cairo, sans-serif`;
+    ctx.fillText(vsNameB, w / 2, h * 0.65);
+    ctx.fillStyle = '#bbf7d0';
+    ctx.font = `600 ${Math.round(base * 0.032)}px Cairo, sans-serif`;
+    ctx.fillText(vsSpecB, w / 2, h * 0.73);
+
+    ctx.fillStyle = 'rgba(226,232,240,0.85)';
+    ctx.font = `700 ${Math.round(base * 0.03)}px Cairo, sans-serif`;
+    ctx.fillText(`${settings.companyNameAr} · ${settings.phone} · توصيل مجاني لبغداد`, w / 2, h * 0.91);
+
+    const clip: TimelineClip = {
+      id: `vs-${Date.now()}`,
+      track: 'video',
+      title: `VS: ${vsNameA} ضد ${vsNameB}`,
+      startSec: totalDuration,
+      durationSec: 4.5,
+      speed: 1,
+      sourceUrl: c.toDataURL('image/png'),
+      mediaType: 'image',
+      cameraMove: 'zoom-in',
+      transition: 'slide-left',
+      opacity: 1,
+      scaleStart: 1,
+      scaleEnd: 1.04,
+      brightness: 100,
+      contrast: 104,
+      saturation: 106,
+      chromaKeyEnabled: false,
+      chromaKeyColor: '#00ff00',
+      chromaKeyTolerance: 35,
+      lut: 'none',
+      mask: 'none',
+      textAnim: 'pop',
+      subtitle: `${vsNameA} لو ${vsNameB}؟ اكتب رأيك بالتعليقات!`,
+      volume: 1,
+    };
+    commitChange({ ...activeProject, clips: [...clips, clip] });
+    setSelectedClipId(clip.id);
+    onNotify('تمت إضافة لقطة المقارنة (VS Reel) إلى التايملاين!', 'success');
+  };
+
+  const appendPromoOfferClip = () => {
+    const { w, h } = getCanvasSize(activeProject.aspectRatio);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+
+    const bg = ctx.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, '#1a0612');
+    bg.addColorStop(0.5, '#2d0c24');
+    bg.addColorStop(1, '#08182e');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    const base = Math.min(w, h);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = Math.max(8, Math.round(base * 0.012));
+    ctx.strokeRect(20, 20, w - 40, h - 40);
+
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'center';
+
+    // Top urgent badge
+    ctx.fillStyle = '#e11d48';
+    const bw = Math.min(w * 0.78, 520);
+    const bh = Math.round(base * 0.09);
+    ctx.beginPath();
+    ctx.roundRect((w - bw) / 2, h * 0.16, bw, bh, 999);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 ${Math.round(base * 0.036)}px Cairo, sans-serif`;
+    ctx.fillText(promoBadge, w / 2, h * 0.16 + bh * 0.65);
+
+    ctx.fillStyle = '#fef08a';
+    ctx.font = `800 ${Math.round(base * 0.068)}px Cairo, sans-serif`;
+    ctx.fillText(promoTitle, w / 2, h * 0.36);
+
+    // Old price struck through
+    ctx.direction = 'ltr';
+    ctx.fillStyle = 'rgba(226,232,240,0.6)';
+    ctx.font = `700 ${Math.round(base * 0.062)}px "IBM Plex Mono", monospace`;
+    ctx.fillText(promoOldPrice, w / 2, h * 0.49);
+    ctx.strokeStyle = '#fb7185';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(w / 2 - base * 0.12, h * 0.475);
+    ctx.lineTo(w / 2 + base * 0.12, h * 0.475);
+    ctx.stroke();
+
+    // New glowing price
+    ctx.fillStyle = '#10f5a0';
+    ctx.font = `900 ${Math.round(base * 0.12)}px "IBM Plex Mono", monospace`;
+    ctx.fillText(promoNewPrice, w / 2, h * 0.65);
+
+    ctx.direction = 'rtl';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `700 ${Math.round(base * 0.034)}px Cairo, sans-serif`;
+    ctx.fillText(`اطلب الآن: ${settings.phone} — ${settings.companyNameAr}`, w / 2, h * 0.8);
+
+    const clip: TimelineClip = {
+      id: `promo-${Date.now()}`,
+      track: 'video',
+      title: `عرض: ${promoTitle}`,
+      startSec: totalDuration,
+      durationSec: 4,
+      speed: 1,
+      sourceUrl: c.toDataURL('image/png'),
+      mediaType: 'image',
+      cameraMove: 'zoom-in',
+      transition: 'zoom-cross',
+      opacity: 1,
+      scaleStart: 1,
+      scaleEnd: 1.06,
+      brightness: 102,
+      contrast: 106,
+      saturation: 108,
+      chromaKeyEnabled: false,
+      chromaKeyColor: '#00ff00',
+      chromaKeyTolerance: 35,
+      lut: 'none',
+      mask: 'none',
+      textAnim: 'pop',
+      subtitle: `${promoTitle} بسعر ${promoNewPrice} فقط!`,
+      volume: 1,
+    };
+    commitChange({ ...activeProject, clips: [...clips, clip] });
+    setSelectedClipId(clip.id);
+    onNotify('تمت إضافة بطاقة العرض والخصم الفوري للتايملاين!', 'success');
+  };
+
+  const preExportIssues = useMemo(() => {
+    const issues: string[] = [];
+    if (!activeProject.voiceoverDataUrl && !activeProject.musicDataUrl) {
+      issues.push('لا يوجد صوت (تعليق أو موسيقى) مرفق بالمشروع');
+    }
+    if (totalDuration > 60 && activeProject.aspectRatio === '9:16') {
+      issues.push('مدة الريلز أطول من 60 ثانية');
+    }
+    if (!clips.some((c) => c.title.includes('خاتمة') || c.id.startsWith('outro-'))) {
+      issues.push('لا توجد بطاقة خاتمة Outro برقم الهاتف');
+    }
+    if (clips.some((c) => !(c.subtitle || '').trim())) {
+      issues.push('بعض المشاهد بدون ترجمة سفلية');
+    }
+    return issues;
+  }, [activeProject.voiceoverDataUrl, activeProject.musicDataUrl, activeProject.aspectRatio, clips, totalDuration]);
+
+  const autoFixPreExport = () => {
+    let nextClips = clips.map((c) =>
+      (c.subtitle || '').trim() ? c : { ...c, subtitle: c.title || `${settings.companyNameAr} — ${settings.phone}` }
+    );
+    const hasOutro = nextClips.some((c) => c.title.includes('خاتمة') || c.id.startsWith('outro-'));
+    commitChange({
+      ...activeProject,
+      clips: nextClips,
+      autoDucking: true,
+      autoCaptionsHormozi: true,
+    });
+    if (!hasOutro) {
+      // Queue outro addition cleanly right after state commit
+      setTimeout(() => appendBrandedOutro(), 40);
+    }
+    onNotify('تم تطبيق الإصلاحات التلقائية (تفعيل Auto-Ducking + تعبئة الترجمات + إضافة الخاتمة)!', 'success');
   };
 
   const openAbThumbnails = () => {
@@ -3782,6 +4026,42 @@ export function HollywoodEditorView({
                     <span>تنزيل لقطة الغلاف الحالية (PNG)</span>
                   </button>
                 </div>
+
+                {/* VS Reel Comparison Generator */}
+                <div className="rounded-xl border border-cyan-500/30 bg-cyan-500/5 p-3 space-y-2 text-[10.5px]">
+                  <div className="font-bold text-cyan-600 dark:text-cyan-300">مقارنة مضختين داخل الفيديو (VS Reel)</div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input value={vsNameA} onChange={(e) => setVsNameA(e.target.value)} placeholder="المنتج الأول" className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2 py-1 text-[var(--studio-text)]" />
+                    <input value={vsNameB} onChange={(e) => setVsNameB(e.target.value)} placeholder="المنتج الثاني" className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2 py-1 text-[var(--studio-text)]" />
+                    <input value={vsSpecA} onChange={(e) => setVsSpecA(e.target.value)} placeholder="مواصفات الأول" className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2 py-1 text-[var(--studio-text)]" />
+                    <input value={vsSpecB} onChange={(e) => setVsSpecB(e.target.value)} placeholder="مواصفات الثاني" className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2 py-1 text-[var(--studio-text)]" />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={appendVsComparisonClip}
+                    className="w-full rounded-lg bg-cyan-600 py-1.5 text-[11px] font-bold text-white hover:bg-cyan-500"
+                  >
+                    إضافة لقطة المقارنة للتايملاين
+                  </button>
+                </div>
+
+                {/* Instant Promo / Discount Offer Card */}
+                <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-3 space-y-2 text-[10.5px]">
+                  <div className="font-bold text-rose-500 dark:text-rose-300">صانع بطاقة العرض والخصم الفوري</div>
+                  <input value={promoTitle} onChange={(e) => setPromoTitle(e.target.value)} placeholder="عنوان العرض" className="w-full rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2 py-1 text-[var(--studio-text)]" />
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input value={promoOldPrice} onChange={(e) => setPromoOldPrice(e.target.value)} placeholder="السعر قبل" className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2 py-1 font-mono-tech text-[var(--studio-text)]" />
+                    <input value={promoNewPrice} onChange={(e) => setPromoNewPrice(e.target.value)} placeholder="السعر بعد" className="rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2 py-1 font-mono-tech text-[var(--studio-text)]" />
+                  </div>
+                  <input value={promoBadge} onChange={(e) => setPromoBadge(e.target.value)} placeholder="شريط التنبيه" className="w-full rounded-lg border border-[var(--studio-border)] bg-[var(--studio-bg)] px-2 py-1 text-[var(--studio-text)]" />
+                  <button
+                    type="button"
+                    onClick={appendPromoOfferClip}
+                    className="w-full rounded-lg bg-rose-600 py-1.5 text-[11px] font-bold text-white hover:bg-rose-500"
+                  >
+                    إضافة بطاقة العرض للتايملاين
+                  </button>
+                </div>
               </div>
             )}
 
@@ -3863,6 +4143,32 @@ export function HollywoodEditorView({
                       <Volume2 className="h-3.5 w-3.5 text-cyan-400" />
                       <span>معاينة</span>
                     </button>
+                  </div>
+                  <div className="space-y-1 pt-1.5 border-t border-cyan-500/20">
+                    <div className="text-[10px] font-bold text-[var(--studio-muted)]">هوكات عراقية جاهزة (انقر للإدراج الفوري):</div>
+                    <div className="flex flex-wrap gap-1">
+                      {IRAQI_VIDEO_HOOKS.map((hk) => (
+                        <button
+                          key={hk.label}
+                          type="button"
+                          onClick={() => {
+                            setTtsText(hk.text);
+                            if (selectedClip) {
+                              commitChange({
+                                ...activeProject,
+                                clips: clips.map((c) =>
+                                  c.id === selectedClip.id ? { ...c, subtitle: hk.text, narration: hk.text } : c
+                                ),
+                              });
+                            }
+                            onNotify(`تم إدراج هوك «${hk.label}» بالصوت والمشهد!`, 'success');
+                          }}
+                          className="rounded-full border border-cyan-500/35 bg-[var(--studio-bg)] px-2 py-0.5 text-[9.5px] font-semibold text-cyan-700 dark:text-cyan-200 hover:border-cyan-400 hover:bg-cyan-500/15"
+                        >
+                          {hk.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
@@ -4046,6 +4352,35 @@ export function HollywoodEditorView({
                       <span>تصدير .SRT</span>
                     </button>
                   </div>
+                </div>
+
+                {/* Smart Pre-Export QC Audit */}
+                <div className={`rounded-xl border p-3 space-y-2 text-[10.5px] ${
+                  preExportIssues.length === 0
+                    ? 'border-emerald-500/35 bg-emerald-500/10'
+                    : 'border-amber-500/35 bg-amber-500/10'
+                }`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`font-bold ${preExportIssues.length === 0 ? 'text-emerald-500' : 'text-amber-500 dark:text-amber-300'}`}>
+                      {preExportIssues.length === 0 ? 'الفحص الذكي: الفيديو جاهز ١٠٠٪ للتصدير!' : `تنبيهات قبل التصدير (${preExportIssues.length})`}
+                    </span>
+                    {preExportIssues.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={autoFixPreExport}
+                        className="rounded-md bg-amber-500 px-2 py-0.5 text-[9.5px] font-bold text-slate-950 hover:bg-amber-400"
+                      >
+                        أصلحها تلقائياً
+                      </button>
+                    )}
+                  </div>
+                  {preExportIssues.length > 0 && (
+                    <ul className="space-y-1 text-[var(--studio-text)]/90 list-disc ps-4">
+                      {preExportIssues.map((msg) => (
+                        <li key={msg}>{msg}</li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               </div>
             )}

@@ -153,6 +153,7 @@ export function StudioAnalyticsView({ db, onUpdateDb, onNavigate, onNotify }: Pr
     let invoiceCount = 0;
     let overdueCount = 0;
     const customerTotals = new Map<string, { name: string; totalUsd: number; count: number }>();
+    const productTotals = new Map<string, { name: string; qty: number; revenueUsd: number }>();
 
     for (const q of db.quotations) {
       const t = calcDocTotalUsd(q);
@@ -167,6 +168,18 @@ export function StudioAnalyticsView({ db, onUpdateDb, onNavigate, onNotify }: Pr
       const key = (q.customerName || 'عميل غير محدد').trim();
       const prev = customerTotals.get(key) || { name: key, totalUsd: 0, count: 0 };
       customerTotals.set(key, { name: key, totalUsd: prev.totalUsd + t, count: prev.count + 1 });
+
+      for (const it of q.items || []) {
+        const pName = (it.nameAr || it.nameEn || '').trim();
+        if (!pName) continue;
+        const pPrev = productTotals.get(pName) || { name: pName, qty: 0, revenueUsd: 0 };
+        const qNum = Number(it.quantity) || 0;
+        productTotals.set(pName, {
+          name: pName,
+          qty: pPrev.qty + qNum,
+          revenueUsd: pPrev.revenueUsd + qNum * (Number(it.unitPriceUsd) || 0),
+        });
+      }
     }
 
     const remainingUsd = Math.max(0, totalQuotedUsd - totalCollectedUsd);
@@ -174,6 +187,9 @@ export function StudioAnalyticsView({ db, onUpdateDb, onNavigate, onNotify }: Pr
     const conversionRate = db.quotations.length > 0 ? Math.round((invoiceCount / db.quotations.length) * 100) : 0;
     const topCustomers = Array.from(customerTotals.values())
       .sort((a, b) => b.totalUsd - a.totalUsd)
+      .slice(0, 5);
+    const topProducts = Array.from(productTotals.values())
+      .sort((a, b) => b.qty - a.qty || b.revenueUsd - a.revenueUsd)
       .slice(0, 5);
 
     return {
@@ -185,6 +201,7 @@ export function StudioAnalyticsView({ db, onUpdateDb, onNavigate, onNotify }: Pr
       invoiceCount,
       overdueCount,
       topCustomers,
+      topProducts,
     };
   }, [db.quotations]);
 
@@ -700,6 +717,39 @@ export function StudioAnalyticsView({ db, onUpdateDb, onNavigate, onNotify }: Pr
           )}
         </div>
       </div>
+
+      {/* Top-Selling Products Ranking */}
+      {financials.topProducts.length > 0 && (
+        <div className="studio-panel rounded-2xl p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-sm font-black text-[var(--studio-text)]">أكثر المنتجات طلباً ومبيعاً في الفواتير</div>
+            <button
+              type="button"
+              onClick={() => onNavigate('product-library')}
+              className="text-[11px] font-bold text-[var(--accent-primary)] hover:underline whitespace-nowrap"
+            >
+              فتح مكتبة المنتجات
+            </button>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            {financials.topProducts.map((p, idx) => (
+              <div
+                key={p.name}
+                className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-bg)]/60 p-3 space-y-1"
+              >
+                <div className="flex items-center justify-between gap-1 text-[10px] text-[var(--studio-muted)]">
+                  <span className="font-mono-tech font-bold text-[var(--laser-2)]">#{idx + 1}</span>
+                  <span className="font-mono-tech tabular-nums">{p.qty} وحدة</span>
+                </div>
+                <div className="text-xs font-bold text-[var(--studio-text)] truncate" title={p.name}>{p.name}</div>
+                <div className="font-mono-tech text-[11px] font-bold text-emerald-500 tabular-nums">
+                  ${p.revenueUsd.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

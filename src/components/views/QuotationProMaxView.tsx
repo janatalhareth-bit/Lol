@@ -165,6 +165,7 @@ export function QuotationProMaxView({ db, onUpdateDb, onNotify }: QuotationProMa
   const [payDate, setPayDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [payMethod, setPayMethod] = useState<string>('نقداً');
   const [payNote, setPayNote] = useState<string>('');
+  const [statementCustomer, setStatementCustomer] = useState<string | null>(null);
   const sigCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const sigDrawingRef = useRef(false);
   const sigHasInkRef = useRef(false);
@@ -2094,6 +2095,22 @@ export function QuotationProMaxView({ db, onUpdateDb, onNotify }: QuotationProMa
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
+                      onClick={() => {
+                        const firstCust = doc.customerName || db.quotations[0]?.customerName || '';
+                        if (!firstCust) {
+                          onNotify('لا يوجد زبائن محفوظون لعرض كشف الحساب.', 'info');
+                          return;
+                        }
+                        setStatementCustomer(firstCust);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-blue-500/40 bg-blue-500/15 px-2.5 py-1 text-[10.5px] font-bold text-blue-700 dark:text-blue-300 hover:bg-blue-600 hover:text-white transition"
+                      title="كشف حساب زبون قابل للطباعة والإرسال عبر واتساب"
+                    >
+                      <FileText className="h-3 w-3" />
+                      <span>كشف حساب</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={exportFullArchiveExcel}
                       className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[10.5px] font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600 hover:text-white transition"
                       title="تصدير الفواتير والمنتجات والضمانات والتوصيل والورشة بملف Excel واحد"
@@ -2615,6 +2632,121 @@ export function QuotationProMaxView({ db, onUpdateDb, onNotify }: QuotationProMa
           </div>
         </div>
       </div>
+
+      {/* Clean Printable Customer Account Statement Modal (No Developer Footer) */}
+      {statementCustomer !== null && (() => {
+        const customerNames = Array.from(new Set(db.quotations.map((q) => (q.customerName || '').trim()).filter(Boolean)));
+        const custDocs = db.quotations.filter((q) => (q.customerName || '').trim() === statementCustomer);
+        const custTotal = custDocs.reduce((a, q) => a + computeTotals(hydrateDoc(q, db.settings.exchangeRate)).totalUsd, 0);
+        const custPaid = custDocs.reduce((a, q) => a + (q.payments || []).reduce((s, p) => s + (Number(p.amountUsd) || 0), 0), 0);
+        const custRem = Math.max(0, custTotal - custPaid);
+        const custPhone = (custDocs.find((q) => q.customerPhone)?.customerPhone || db.settings.whatsapp).replace(/\D/g, '');
+        const waMsg = encodeURIComponent(
+          `كشف حساب — ${db.settings.companyNameAr}\nالزبون: ${statementCustomer}\nعدد المستندات: ${custDocs.length}\nالإجمالي: $${custTotal.toFixed(2)}\nالمدفوع: $${custPaid.toFixed(2)}\nالمتبقي: $${custRem.toFixed(2)}\nالهاتف: ${db.settings.phone}`
+        );
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+            <div className="print-sheet max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 text-slate-900 shadow-2xl space-y-4">
+              <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-black text-slate-900">كشف حساب زبون:</span>
+                  <select
+                    value={statementCustomer}
+                    onChange={(e) => setStatementCustomer(e.target.value)}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-900"
+                  >
+                    {customerNames.map((n) => (
+                      <option key={n} value={n}>{n}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <a
+                    href={`https://wa.me/${custPhone}?text=${waMsg}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500"
+                  >
+                    إرسال واتساب
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-1 rounded-lg bg-blue-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-800"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    طباعة A4
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStatementCustomer(null)}
+                    className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                  >
+                    إغلاق
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between border-b-2 border-blue-900 pb-3">
+                <div>
+                  <h2 className="text-lg font-black text-blue-950">كشف حساب — {statementCustomer}</h2>
+                  <p className="text-xs text-slate-600">{db.settings.companyNameAr} · التاريخ: {new Date().toISOString().slice(0, 10)}</p>
+                </div>
+                <img src={STUDIO_ASSETS.logoOfficial} alt="Logo" className="h-12 w-12 object-contain" />
+              </div>
+
+              <div className="grid grid-cols-3 gap-3 text-center text-xs">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <div className="text-slate-500">إجمالي المستندات ({custDocs.length})</div>
+                  <div className="mt-1 font-mono-tech text-base font-black text-slate-900">${custTotal.toFixed(2)}</div>
+                </div>
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+                  <div className="text-emerald-700">المدفوع فعلياً</div>
+                  <div className="mt-1 font-mono-tech text-base font-black text-emerald-700">${custPaid.toFixed(2)}</div>
+                </div>
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-3">
+                  <div className="text-rose-700">الرصيد المتبقي</div>
+                  <div className="mt-1 font-mono-tech text-base font-black text-rose-700">${custRem.toFixed(2)}</div>
+                </div>
+              </div>
+
+              <table className="w-full border-collapse text-xs">
+                <thead>
+                  <tr className="bg-blue-950 text-white">
+                    <th className="p-2 text-right">الرقم</th>
+                    <th className="p-2 text-center">النوع</th>
+                    <th className="p-2 text-center">التاريخ</th>
+                    <th className="p-2 text-center">الإجمالي ($)</th>
+                    <th className="p-2 text-center">المدفوع ($)</th>
+                    <th className="p-2 text-left">المتبقي ($)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {custDocs.map((q) => {
+                    const tot = computeTotals(hydrateDoc(q, db.settings.exchangeRate)).totalUsd;
+                    const paid = (q.payments || []).reduce((s, p) => s + (Number(p.amountUsd) || 0), 0);
+                    const rem = Math.max(0, tot - paid);
+                    return (
+                      <tr key={q.id}>
+                        <td className="p-2 font-mono-tech font-bold">{q.quoteNumber}</td>
+                        <td className="p-2 text-center">{DOC_TYPE_LABELS[q.docType].ar}</td>
+                        <td className="p-2 text-center font-mono-tech">{q.issueDate}</td>
+                        <td className="p-2 text-center font-mono-tech">${tot.toFixed(2)}</td>
+                        <td className="p-2 text-center font-mono-tech text-emerald-700">${paid.toFixed(2)}</td>
+                        <td className="p-2 text-left font-mono-tech font-bold text-rose-700">${rem.toFixed(2)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+
+              <div className="border-t border-slate-200 pt-3 text-center text-[10.5px] text-slate-500">
+                {db.settings.companyNameAr} · هاتف وواتساب: {db.settings.phone} · الفروع: سيد سلطان علي · الكرغولية
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

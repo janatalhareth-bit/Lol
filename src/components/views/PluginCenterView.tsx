@@ -688,6 +688,40 @@ export function PluginCenterView({ db, onUpdateDb, onNotify }: PluginCenterViewP
           </div>
         )}
       </div>
+
+      {/* Windows Quick Setup Helper */}
+      <div className="studio-panel rounded-2xl p-4 space-y-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-bold text-[var(--studio-text)] flex items-center gap-1.5">
+            <HardDrive className="h-4 w-4 text-cyan-400" />
+            أوامر تجهيز ويندوز السريعة (Ollama أوفلاين + FFmpeg MP4)
+          </span>
+          <span className="text-[10.5px] text-[var(--studio-muted)]">راجع ملف README.md للشرح الكامل</span>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {[
+            { label: 'تثبيت FFmpeg للتصدير MP4', cmd: 'winget install Gyan.FFmpeg' },
+            { label: 'تحميل نموذج Ollama (8GB RAM)', cmd: 'ollama pull qwen2.5:3b' },
+            { label: 'تشغيل الاستوديو على ويندوز', cmd: 'windows\\START_JANNAH_STUDIO.bat' },
+          ].map((item) => (
+            <button
+              key={item.cmd}
+              type="button"
+              onClick={() => {
+                void navigator.clipboard.writeText(item.cmd);
+                onNotify(`تم نسخ الأمر: ${item.cmd}`, 'success');
+              }}
+              className="studio-press flex items-center justify-between gap-2 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-bg)]/70 px-3 py-2 text-start hover:border-cyan-400 transition"
+            >
+              <div className="min-w-0">
+                <div className="text-[10.5px] font-bold text-[var(--studio-text)] truncate">{item.label}</div>
+                <div className="font-mono-tech text-[10px] text-cyan-500 dark:text-cyan-300 truncate" dir="ltr">{item.cmd}</div>
+              </div>
+              <Copy className="h-3.5 w-3.5 shrink-0 text-[var(--studio-muted)]" />
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
