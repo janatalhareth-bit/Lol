@@ -1,0 +1,126 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile for the unified studio cloud workspace.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "CloudQuotation": {
+      "title": "CloudQuotation",
+      "description": "Synced quotation, sales invoice, or delivery receipt stored in the owner's unified workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quoteNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "docType": { "type": "string", "enum": ["quotation", "invoice", "proforma"] },
+        "status": { "type": "string", "enum": ["draft", "sent", "approved", "paid"] },
+        "customerName": { "type": "string", "maxLength": 200 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "currency": { "type": "string", "enum": ["USD", "IQD"] },
+        "totalUsd": { "type": "number" },
+        "paidAmountUsd": { "type": "number" },
+        "issueDate": { "type": "string", "maxLength": 32 },
+        "expiryDate": { "type": "string", "maxLength": 32 },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "quoteNumber", "docType", "status", "customerName", "totalUsd", "payload", "createdAt", "updatedAt"]
+    },
+    "CloudCustomer": {
+      "title": "CloudCustomer",
+      "description": "Synced customer contact record owned by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "company": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 300 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "phone", "address", "createdAt", "updatedAt"]
+    },
+    "CloudProduct": {
+      "title": "CloudProduct",
+      "description": "Synced product catalog metadata (no raw base64 images).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nameAr": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "nameEn": { "type": "string", "maxLength": 200 },
+        "brand": { "type": "string", "maxLength": 100 },
+        "category": { "type": "string", "maxLength": 100 },
+        "specs": { "type": "string", "maxLength": 1000 },
+        "imageUrl": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "nameAr", "brand", "category", "createdAt", "updatedAt"]
+    },
+    "PublicSharedQuote": {
+      "title": "PublicSharedQuote",
+      "description": "Read-only shareable quotation snapshot accessible only by exact unguessable token; allows customer one-click approval transition.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quoteId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "quoteNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "docType": { "type": "string", "enum": ["quotation", "invoice", "proforma"] },
+        "status": { "type": "string", "enum": ["draft", "sent", "approved", "paid"] },
+        "customerName": { "type": "string", "maxLength": 200 },
+        "customerCompany": { "type": "string", "maxLength": 200 },
+        "currency": { "type": "string", "enum": ["USD", "IQD"] },
+        "exchangeRate": { "type": "number" },
+        "discountUsd": { "type": "number" },
+        "transportUsd": { "type": "number" },
+        "taxPercent": { "type": "number" },
+        "totalUsd": { "type": "number" },
+        "issueDate": { "type": "string", "maxLength": 32 },
+        "expiryDate": { "type": "string", "maxLength": 32 },
+        "termsAr": { "type": "string", "maxLength": 1500 },
+        "notesAr": { "type": "string", "maxLength": 1000 },
+        "companyName": { "type": "string", "maxLength": 160 },
+        "companyPhone": { "type": "string", "maxLength": 40 },
+        "companyWhatsapp": { "type": "string", "maxLength": 40 },
+        "items": { "type": "array", "maxItems": 60 },
+        "approvedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "quoteId", "quoteNumber", "docType", "status", "customerName", "currency", "totalUsd", "items", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private authenticated user profile document (strictly owner-isolated)."
+    },
+    "/workspaces/{userId}/quotations/{quoteId}": {
+      "schema": { "$ref": "#/entities/CloudQuotation" },
+      "description": "Owner's unified cloud quotations, invoices, and delivery receipts."
+    },
+    "/workspaces/{userId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/CloudCustomer" },
+      "description": "Owner's unified cloud customer directory."
+    },
+    "/workspaces/{userId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/CloudProduct" },
+      "description": "Owner's unified cloud product catalog metadata."
+    },
+    "/shared_quotes/{shareToken}": {
+      "schema": { "$ref": "#/entities/PublicSharedQuote" },
+      "description": "Capability-link shareable quotation for customer preview and one-click approval (no collection listing)."
+    }
+  }
+}

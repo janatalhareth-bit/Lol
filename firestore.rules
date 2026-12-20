@@ -1,0 +1,218 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared hardened primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQuotation(data, userId) {
+      return data.keys().hasAll(['ownerId', 'quoteNumber', 'docType', 'status', 'customerName', 'totalUsd', 'payload', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'quoteNumber', 'docType', 'status', 'customerName', 'customerPhone', 'currency', 'totalUsd', 'paidAmountUsd', 'issueDate', 'expiryDate', 'payload', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.quoteNumber is string && data.quoteNumber.size() >= 1 && data.quoteNumber.size() <= 64
+        && data.docType in ['quotation', 'invoice', 'proforma']
+        && data.status in ['draft', 'sent', 'approved', 'paid']
+        && data.customerName is string && data.customerName.size() <= 200
+        && (!('customerPhone' in data) || (data.customerPhone is string && data.customerPhone.size() <= 40))
+        && (!('currency' in data) || data.currency in ['USD', 'IQD'])
+        && data.totalUsd is number && data.totalUsd >= 0 && data.totalUsd <= 100000000
+        && (!('paidAmountUsd' in data) || (data.paidAmountUsd is number && data.paidAmountUsd >= 0 && data.paidAmountUsd <= 100000000))
+        && (!('issueDate' in data) || (data.issueDate is string && data.issueDate.size() <= 32))
+        && (!('expiryDate' in data) || (data.expiryDate is string && data.expiryDate.size() <= 32))
+        && data.payload is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'phone', 'address', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'company', 'phone', 'address', 'notes', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && (!('company' in data) || (data.company is string && data.company.size() <= 160))
+        && data.phone is string && data.phone.size() <= 40
+        && data.address is string && data.address.size() <= 300
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data, userId) {
+      return data.keys().hasAll(['ownerId', 'nameAr', 'brand', 'category', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'nameAr', 'nameEn', 'brand', 'category', 'specs', 'imageUrl', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.nameAr is string && data.nameAr.size() >= 1 && data.nameAr.size() <= 200
+        && (!('nameEn' in data) || (data.nameEn is string && data.nameEn.size() <= 200))
+        && data.brand is string && data.brand.size() <= 100
+        && data.category is string && data.category.size() <= 100
+        && (!('specs' in data) || (data.specs is string && data.specs.size() <= 1000))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Strictly isolated private user profile (PII protected)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isVerified() && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isVerified() && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Unified single-workspace synced collections (no multi-branch complexity)
+    match /workspaces/{userId}/quotations/{quoteId} {
+      allow get: if isValidId(userId) && isValidId(quoteId) && isOwner(userId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(userId) && isValidId(quoteId) && isVerified() && isOwner(userId)
+        && isValidQuotation(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidId(quoteId) && isVerified() && isOwner(userId)
+        && isValidQuotation(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'quoteNumber', 'docType', 'status', 'customerName', 'customerPhone',
+          'currency', 'totalUsd', 'paidAmountUsd', 'issueDate', 'expiryDate', 'payload', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isValidId(quoteId) && isVerified() && isOwner(userId);
+    }
+
+    match /workspaces/{userId}/customers/{customerId} {
+      allow get: if isValidId(userId) && isValidId(customerId) && isOwner(userId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(userId) && isValidId(customerId) && isVerified() && isOwner(userId)
+        && isValidCustomer(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidId(customerId) && isVerified() && isOwner(userId)
+        && isValidCustomer(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'company', 'phone', 'address', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isValidId(customerId) && isVerified() && isOwner(userId);
+    }
+
+    match /workspaces/{userId}/products/{productId} {
+      allow get: if isValidId(userId) && isValidId(productId) && isOwner(userId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(userId) && isValidId(productId) && isVerified() && isOwner(userId)
+        && isValidProduct(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidId(productId) && isVerified() && isOwner(userId)
+        && isValidProduct(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'nameAr', 'nameEn', 'brand', 'category', 'specs', 'imageUrl', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isValidId(productId) && isVerified() && isOwner(userId);
+    }
+
+    function isValidSharedQuote(data) {
+      return data.keys().hasAll([
+          'ownerId', 'quoteId', 'quoteNumber', 'docType', 'status',
+          'customerName', 'currency', 'totalUsd', 'items', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'quoteId', 'quoteNumber', 'docType', 'status',
+          'customerName', 'customerCompany', 'currency', 'exchangeRate',
+          'discountUsd', 'transportUsd', 'taxPercent', 'totalUsd',
+          'issueDate', 'expiryDate', 'termsAr', 'notesAr',
+          'companyName', 'companyPhone', 'companyWhatsapp', 'items',
+          'approvedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.quoteId is string && data.quoteId.size() >= 1 && data.quoteId.size() <= 128
+        && data.quoteNumber is string && data.quoteNumber.size() >= 1 && data.quoteNumber.size() <= 64
+        && data.docType in ['quotation', 'invoice', 'proforma']
+        && data.status in ['draft', 'sent', 'approved', 'paid']
+        && data.customerName is string && data.customerName.size() <= 200
+        && (!('customerCompany' in data) || (data.customerCompany is string && data.customerCompany.size() <= 200))
+        && data.currency in ['USD', 'IQD']
+        && (!('exchangeRate' in data) || (data.exchangeRate is number && data.exchangeRate >= 0 && data.exchangeRate <= 100000))
+        && (!('discountUsd' in data) || (data.discountUsd is number && data.discountUsd >= 0 && data.discountUsd <= 100000000))
+        && (!('transportUsd' in data) || (data.transportUsd is number && data.transportUsd >= 0 && data.transportUsd <= 100000000))
+        && (!('taxPercent' in data) || (data.taxPercent is number && data.taxPercent >= 0 && data.taxPercent <= 100))
+        && data.totalUsd is number && data.totalUsd >= 0 && data.totalUsd <= 100000000
+        && (!('issueDate' in data) || (data.issueDate is string && data.issueDate.size() <= 32))
+        && (!('expiryDate' in data) || (data.expiryDate is string && data.expiryDate.size() <= 32))
+        && (!('termsAr' in data) || (data.termsAr is string && data.termsAr.size() <= 1500))
+        && (!('notesAr' in data) || (data.notesAr is string && data.notesAr.size() <= 1000))
+        && (!('companyName' in data) || (data.companyName is string && data.companyName.size() <= 160))
+        && (!('companyPhone' in data) || (data.companyPhone is string && data.companyPhone.size() <= 40))
+        && (!('companyWhatsapp' in data) || (data.companyWhatsapp is string && data.companyWhatsapp.size() <= 40))
+        && data.items is list && data.items.size() <= 60
+        && (!('approvedAt' in data) || data.approvedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Capability-token shareable customer quotation (read by exact token only, no listing)
+    match /shared_quotes/{shareToken} {
+      allow get: if isValidId(shareToken);
+      allow list: if false;
+      allow create: if isValidId(shareToken) && isVerified() && isOwner(incoming().ownerId)
+        && isValidSharedQuote(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(shareToken) && (
+        (
+          isVerified() && isOwner(existing().ownerId)
+          && isValidSharedQuote(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().quoteId == existing().quoteId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+        ) || (
+          existing().status in ['draft', 'sent']
+          && incoming().status == 'approved'
+          && incoming().approvedAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedAt', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(shareToken) && isVerified() && isOwner(existing().ownerId);
+    }
+  }
+}
