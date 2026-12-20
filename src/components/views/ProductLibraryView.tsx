@@ -126,16 +126,24 @@ export function ProductLibraryView({
       onNotify('حجم الصورة كبير جداً (الحد الأقصى 8MB).', 'error');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || '');
-      setUploadedMime(file.type || 'image/jpeg');
-      setUploadedFileName(file.name || '');
-      setDraft((prev) => ({ ...prev, imageUrl: dataUrl }));
-      setAiFilled(false);
-      onNotify('تم تحميل الصورة — اضغط "تحليل وإضافة تلقائية" لاستخراج البيانات!', 'info');
-    };
-    reader.readAsDataURL(file);
+    void (async () => {
+      try {
+        const { compressImageFile } = await import('../../lib/imageCompress');
+        const compressed = await compressImageFile(file, 1200, 0.82);
+        setUploadedMime(compressed.mimeType);
+        setUploadedFileName(file.name || '');
+        setDraft((prev) => ({ ...prev, imageUrl: compressed.dataUrl }));
+        setAiFilled(false);
+        onNotify(
+          compressed.savedPercent > 5
+            ? `تم ضغط الصورة تلقائياً (توفير ${compressed.savedPercent}%) — اضغط "تحليل وإضافة تلقائية"!`
+            : 'تم تحميل الصورة — اضغط "تحليل وإضافة تلقائية" لاستخراج البيانات!',
+          'info'
+        );
+      } catch {
+        onNotify('تعذر معالجة الصورة المختارة.', 'error');
+      }
+    })();
   };
 
   const handleAnalyzeWithAi = async () => {

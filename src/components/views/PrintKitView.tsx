@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { CreditCard, MapPin, Printer, QrCode } from 'lucide-react';
-import { DEVELOPER_CREDIT, OFFICIAL_BRAND_LOGOS, STUDIO_ASSETS } from '../../data/studioDefaults';
+import { OFFICIAL_BRAND_LOGOS, STUDIO_ASSETS } from '../../data/studioDefaults';
 import type { StudioDatabase } from '../../types/studio';
 
 interface Props {
@@ -183,8 +183,8 @@ export function PrintKitView({ db, onNotify }: Props) {
             <div className="rounded-xl bg-blue-900 py-3 text-white font-mono-tech text-xl font-black" dir="ltr">
               WA / CALL: {db.settings.phone}
             </div>
-            <div className="text-[9px] text-slate-400 font-mono-tech" dir="ltr">
-              {DEVELOPER_CREDIT.name} {DEVELOPER_CREDIT.handle}
+            <div className="text-[9px] text-slate-500 font-mono-tech" dir="ltr">
+              {db.settings.companyNameEn || 'JANAT AL-HARITH CO.'}
             </div>
           </div>
         </div>

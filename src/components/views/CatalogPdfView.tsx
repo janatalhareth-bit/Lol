@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { exportOfflineHtmlCatalog } from '../../lib/offlineCatalog';
 import {
-  DEVELOPER_CREDIT,
   findBrandLogoUrl,
   OFFICIAL_BRAND_LOGOS,
   STUDIO_ASSETS,
@@ -281,7 +280,7 @@ export function CatalogPdfView({ db, onNotify }: Props) {
               <div className="flex items-center justify-between border-t border-slate-200 pt-3 text-[10px] text-slate-500">
                 <span>{db.settings.companyNameAr} — {editionLabel}</span>
                 <span className="font-mono-tech font-bold text-slate-700" dir="ltr">
-                  DEV: {DEVELOPER_CREDIT.name} {DEVELOPER_CREDIT.handle}
+                  {db.settings.phone}
                 </span>
               </div>
             </div>
@@ -368,7 +367,7 @@ export function CatalogPdfView({ db, onNotify }: Props) {
           <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-[10px] text-slate-500">
             <span>{db.settings.companyNameAr} · توصيل مجاني داخل بغداد · {db.settings.phone}</span>
             <span className="font-mono-tech font-bold text-slate-700" dir="ltr">
-              {DEVELOPER_CREDIT.name} {DEVELOPER_CREDIT.handle}
+              JANAT AL-HARITH CO.
             </span>
           </div>
         </section>

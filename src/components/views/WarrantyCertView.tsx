@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import { Award, CheckCircle2, ClipboardList, MessageCircle, Plus, Printer, Search, ShieldCheck, Trash2, Wrench } from 'lucide-react';
-import { DEVELOPER_CREDIT, findBrandLogoUrl, OFFICIAL_BRAND_LOGOS, STUDIO_ASSETS } from '../../data/studioDefaults';
+import { findBrandLogoUrl, OFFICIAL_BRAND_LOGOS, STUDIO_ASSETS } from '../../data/studioDefaults';
 import type { StudioDatabase, WarrantyRecord } from '../../types/studio';
 
 interface Props {
@@ -426,7 +426,7 @@ export function WarrantyCertView({ db, onUpdateDb, onNotify }: Props) {
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-[10px] text-slate-500">
             <span>الفروع: سيد سلطان علي (فرعين) · الكرغولية السايد الواحد قرب محطة الجادات</span>
-            <span className="font-mono-tech font-bold text-slate-700" dir="ltr">{DEVELOPER_CREDIT.name} {DEVELOPER_CREDIT.handle}</span>
+            <span className="font-mono-tech font-bold text-slate-700" dir="ltr">JANAT AL-HARITH CO.</span>
           </div>
         </div>
       </div>

@@ -167,6 +167,8 @@ export function HollywoodEditorView({
   const [ttsMood, setTtsMood] = useState<'commercial' | 'friendly' | 'luxury' | 'documentary'>('commercial');
   const [ttsLoading, setTtsLoading] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
+  const [splitPreview, setSplitPreview] = useState(false);
+  const [splitPos, setSplitPos] = useState(50);
   const [voicePeaks, setVoicePeaks] = useState<number[]>([]);
   const [musicPeaks, setMusicPeaks] = useState<number[]>([]);
   const [newTplName, setNewTplName] = useState('');
@@ -1135,14 +1137,21 @@ export function HollywoodEditorView({
   const handleUploadPip = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        commitChange({ ...activeProject, pipEnabled: true, pipUrl: reader.result });
-        onNotify('تمت إضافة صورة داخل صورة (PiP) بنجاح!', 'success');
+    void (async () => {
+      try {
+        const { compressImageFile } = await import('../../lib/imageCompress');
+        const compressed = await compressImageFile(file, 960, 0.82);
+        commitChange({ ...activeProject, pipEnabled: true, pipUrl: compressed.dataUrl });
+        onNotify(
+          compressed.savedPercent > 5
+            ? `تمت إضافة صورة داخل صورة (PiP) مع ضغط تلقائي ${compressed.savedPercent}%!`
+            : 'تمت إضافة صورة داخل صورة (PiP) بنجاح!',
+          'success'
+        );
+      } catch {
+        onNotify('تعذر إضافة صورة PiP.', 'error');
       }
-    };
-    reader.readAsDataURL(file);
+    })();
     e.target.value = '';
   };
 
@@ -1342,9 +1351,17 @@ export function HollywoodEditorView({
     if (isVideo) {
       pushClip(url);
     } else {
-      const reader = new FileReader();
-      reader.onload = () => pushClip(String(reader.result || ''));
-      reader.readAsDataURL(file);
+      void (async () => {
+        try {
+          const { compressImageFile } = await import('../../lib/imageCompress');
+          const compressed = await compressImageFile(file, 1440, 0.84);
+          pushClip(compressed.dataUrl);
+        } catch {
+          const reader = new FileReader();
+          reader.onload = () => pushClip(String(reader.result || ''));
+          reader.readAsDataURL(file);
+        }
+      })();
     }
     e.target.value = '';
   };
@@ -1596,6 +1613,141 @@ export function HollywoodEditorView({
       setExportProgress(0);
       renderFrame(currentTime);
     }
+  };
+
+  const appendBrandedOutro = () => {
+    const { w, h } = getCanvasSize(activeProject.aspectRatio);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+
+    const bg = ctx.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, '#040914');
+    bg.addColorStop(0.5, '#091833');
+    bg.addColorStop(1, '#04251e');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle laser accent border
+    const borderGrad = ctx.createLinearGradient(0, 0, w, h);
+    borderGrad.addColorStop(0, '#00e5ff');
+    borderGrad.addColorStop(0.5, '#2563eb');
+    borderGrad.addColorStop(1, '#10f5a0');
+    ctx.strokeStyle = borderGrad;
+    ctx.lineWidth = Math.max(8, Math.round(Math.min(w, h) * 0.012));
+    ctx.strokeRect(20, 20, w - 40, h - 40);
+
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'center';
+    const base = Math.min(w, h);
+
+    ctx.fillStyle = '#00e5ff';
+    ctx.font = `700 ${Math.round(base * 0.036)}px Cairo, sans-serif`;
+    ctx.fillText('وكيل معتمد · أصلية ١٠٠٪ مع ضمان الفحص والتشغيل', w / 2, h * 0.24);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 ${Math.round(base * 0.075)}px Cairo, sans-serif`;
+    ctx.fillText(settings.companyNameAr, w / 2, h * 0.36);
+
+    ctx.fillStyle = '#10f5a0';
+    ctx.font = `700 ${Math.round(base * 0.04)}px Cairo, sans-serif`;
+    ctx.fillText('توصيل مجاني داخل بغداد · صيانة وورشة فحص', w / 2, h * 0.45);
+
+    // Phone CTA pill
+    const pillW = Math.min(w * 0.8, 520);
+    const pillH = Math.round(base * 0.11);
+    ctx.fillStyle = '#10b981';
+    ctx.beginPath();
+    ctx.roundRect((w - pillW) / 2, h * 0.53, pillW, pillH, 24);
+    ctx.fill();
+
+    ctx.direction = 'ltr';
+    ctx.fillStyle = '#041219';
+    ctx.font = `800 ${Math.round(base * 0.056)}px "IBM Plex Mono", monospace`;
+    ctx.fillText(settings.phone, w / 2, h * 0.53 + pillH * 0.65);
+
+    ctx.direction = 'rtl';
+    ctx.fillStyle = 'rgba(226,232,240,0.88)';
+    ctx.font = `600 ${Math.round(base * 0.028)}px Cairo, sans-serif`;
+    const branchesLine = (STUDIO_BRANCHES || []).map((b) => b.addressAr).slice(0, 2).join('  ·  ');
+    ctx.fillText(branchesLine || 'بغداد: سيد سلطان علي · الكرغولية', w / 2, h * 0.74);
+
+    ctx.fillStyle = 'rgba(148,197,255,0.75)';
+    ctx.font = `600 ${Math.round(base * 0.024)}px Cairo, sans-serif`;
+    ctx.fillText('مضخات تركية وإيرانية وأوروبية · منظومات الحريق · محركات كهربائية', w / 2, h * 0.81);
+
+    const outroUrl = c.toDataURL('image/png');
+    const outroClip: TimelineClip = {
+      id: `outro-${Date.now()}`,
+      track: 'video',
+      title: 'خاتمة جنة الحارث الرسمية',
+      startSec: totalDuration,
+      durationSec: 3.5,
+      speed: 1,
+      sourceUrl: outroUrl,
+      mediaType: 'image',
+      cameraMove: 'zoom-in',
+      transition: 'fade',
+      opacity: 1,
+      scaleStart: 1,
+      scaleEnd: 1.04,
+      brightness: 100,
+      contrast: 104,
+      saturation: 104,
+      chromaKeyEnabled: false,
+      chromaKeyColor: '#00ff00',
+      chromaKeyTolerance: 35,
+      lut: 'none',
+      mask: 'none',
+      textAnim: 'fade-up',
+      subtitle: '',
+      volume: 1,
+    };
+    commitChange({ ...activeProject, clips: [...clips, outroClip] });
+    setSelectedClipId(outroClip.id);
+    onNotify('تمت إضافة بطاقة الخاتمة الرسمية (Outro) بنهاية الفيديو!', 'success');
+  };
+
+  const exportPublishKit = () => {
+    const safeName = activeProject.title.replace(/\s+/g, '_') || 'jannah_reel';
+    // 1. Cover PNG
+    const canvas = canvasRef.current;
+    if (canvas) {
+      const a = document.createElement('a');
+      a.href = canvas.toDataURL('image/png');
+      a.download = `${safeName}_cover.png`;
+      a.click();
+    }
+    // 2. SRT file
+    exportSrt();
+    // 3. Ready Iraqi social caption & hashtags .txt
+    const keyText = clips
+      .map((c) => (c.subtitle || c.narration || c.title).trim())
+      .filter(Boolean)
+      .slice(0, 4)
+      .join(' — ');
+    const captionPack = [
+      `🔥 ${activeProject.title}`,
+      '',
+      keyText || 'مضخات ومنظومات حريق أصلية 100% مع فحص وضمان كامل.',
+      '',
+      `🚚 توصيل مجاني داخل بغداد`,
+      `📞 للطلب والاستفسار واتساب: ${settings.phone}`,
+      `📍 ${(STUDIO_BRANCHES || []).map((b) => b.addressAr).join(' | ')}`,
+      '',
+      '#جنة_الحارث #بغداد #مضخات #مضخات_مياه #منظومات_حريق #العراق #تجهيزات_صناعية #سيد_سلطان_علي #الكرغولية',
+    ].join('\n');
+    const blob = new Blob([captionPack], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const ta = document.createElement('a');
+    ta.href = url;
+    ta.download = `${safeName}_caption.txt`;
+    ta.click();
+    URL.revokeObjectURL(url);
+    void navigator.clipboard.writeText(captionPack);
+    onNotify('تم تجهيز حزمة النشر (غلاف PNG + ترجمة SRT + كابشن وهاشتاغات عراقية نُسخت للحافظة)!', 'success');
   };
 
   const openAbThumbnails = () => {
@@ -2373,6 +2525,24 @@ export function HollywoodEditorView({
           </button>
           <button
             type="button"
+            onClick={appendBrandedOutro}
+            className="flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600 hover:text-white transition"
+            title="إضافة بطاقة خاتمة احترافية برقم الهاتف وفروع بغداد بنهاية الفيديو"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>خاتمة Outro</span>
+          </button>
+          <button
+            type="button"
+            onClick={exportPublishKit}
+            className="flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-700 dark:text-amber-300 hover:bg-amber-500 hover:text-slate-950 transition"
+            title="تنزيل غلاف PNG + ترجمة SRT + كابشن وهاشتاغات عراقية جاهزة للنشر"
+          >
+            <FileText className="h-3.5 w-3.5" />
+            <span>حزمة نشر</span>
+          </button>
+          <button
+            type="button"
             onClick={() => void exportAllRatiosBatch()}
             disabled={exporting}
             className="flex items-center gap-1.5 rounded-lg border border-cyan-500/45 bg-cyan-500/15 px-3 py-2 text-xs font-bold text-cyan-200 hover:bg-cyan-600 hover:text-white transition disabled:opacity-45"
@@ -2409,10 +2579,23 @@ export function HollywoodEditorView({
         {/* Live Canvas Monitor */}
         <div className="studio-panel flex flex-col justify-between gap-3 rounded-2xl p-4 lg:col-span-7">
           <div className="relative flex w-full items-center justify-center rounded-xl bg-[#03060C] p-3 border border-[var(--studio-border)]">
-            <canvas
-              ref={canvasRef}
-              className="max-h-[420px] w-auto max-w-full rounded-lg shadow-2xl cursor-grab active:cursor-grabbing touch-none"
-              title="اسحب فوق الشاشة لتغيير موضع الترجمة"
+            <button
+              type="button"
+              onClick={() => setSplitPreview((s) => !s)}
+              className={`absolute top-2.5 start-2.5 z-10 rounded-lg border px-2 py-1 text-[10px] font-bold backdrop-blur-md transition ${
+                splitPreview
+                  ? 'border-cyan-400 bg-cyan-500/30 text-white'
+                  : 'border-white/20 bg-black/50 text-slate-200 hover:border-cyan-400'
+              }`}
+              title="مقارنة قبل / بعد الفلتر والألوان"
+            >
+              {splitPreview ? 'إيقاف قبل/بعد' : 'مقارنة قبل/بعد'}
+            </button>
+            <div className="relative inline-flex max-w-full overflow-hidden rounded-lg">
+              <canvas
+                ref={canvasRef}
+                className="max-h-[420px] w-auto max-w-full rounded-lg shadow-2xl cursor-grab active:cursor-grabbing touch-none"
+                title="اسحب فوق الشاشة لتغيير موضع الترجمة"
               onPointerDown={(e) => {
                 dragSubRef.current = {
                   active: true,
@@ -2442,6 +2625,36 @@ export function HollywoodEditorView({
                 dragSubRef.current.active = false;
               }}
             />
+              {splitPreview && selectedClip && selectedClip.mediaType !== 'video' && (
+                <>
+                  <img
+                    src={selectedClip.sourceUrl}
+                    alt="Original Before Filter"
+                    className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+                    style={{ clipPath: `inset(0 ${100 - splitPos}% 0 0)` }}
+                  />
+                  <div
+                    className="pointer-events-none absolute inset-y-0 w-0.5 bg-cyan-400 shadow-[0_0_12px_rgba(0,229,255,0.9)]"
+                    style={{ left: `${splitPos}%` }}
+                  />
+                  <span className="pointer-events-none absolute bottom-2 left-2 rounded bg-black/75 px-1.5 py-0.5 text-[9px] font-bold text-slate-200">
+                    قبل (الأصل)
+                  </span>
+                  <span className="pointer-events-none absolute bottom-2 right-2 rounded bg-cyan-600/85 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                    بعد (الفلتر + النصوص)
+                  </span>
+                  <input
+                    type="range"
+                    min={5}
+                    max={95}
+                    value={splitPos}
+                    onChange={(e) => setSplitPos(Number(e.target.value))}
+                    aria-label="تحريك فاصل المقارنة قبل وبعد"
+                    className="absolute inset-0 h-full w-full cursor-ew-resize opacity-0"
+                  />
+                </>
+              )}
+            </div>
             {showSafeZones && (
               <div className="pointer-events-none absolute inset-6 flex items-center justify-center">
                 <div className="h-full w-full max-w-[82%] border-2 border-dashed border-amber-400/70 rounded-lg relative">

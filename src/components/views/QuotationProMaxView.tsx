@@ -32,7 +32,6 @@ import {
   Wrench,
 } from 'lucide-react';
 import {
-  DEVELOPER_CREDIT,
   OFFICIAL_BRAND_LOGOS,
   PARTNER_BRANDS,
   STUDIO_ASSETS,
@@ -789,7 +788,6 @@ export function QuotationProMaxView({ db, onUpdateDb, onNotify }: QuotationProMa
       [],
       ['الشروط:', doc.termsAr],
       ['الهاتف والواتساب:', db.settings.phone, 'الفروع:', db.branches.map((b) => b.addressAr).join(' | ')],
-      [`Developed by ${DEVELOPER_CREDIT.name} ${DEVELOPER_CREDIT.handle}`],
     ];
 
     const ws = XLSX.utils.aoa_to_sheet(rows);
@@ -798,6 +796,91 @@ export function QuotationProMaxView({ db, onUpdateDb, onNotify }: QuotationProMa
     XLSX.utils.book_append_sheet(wb, ws, doc.docType === 'invoice' ? 'Invoice' : 'Quotation');
     XLSX.writeFile(wb, `${doc.quoteNumber}_${doc.customerName.replace(/\s+/g, '_')}.xlsx`);
     onNotify('تم تصدير ملف Excel (.xlsx) بنجاح.', 'success');
+  };
+
+  const exportFullArchiveExcel = () => {
+    const wb = XLSX.utils.book_new();
+
+    const quoteRows = [
+      ['الرقم', 'النوع', 'الحالة', 'التاريخ', 'الزبون', 'الهاتف', 'العملة', 'الإجمالي ($)', 'المدفوع ($)', 'المتبقي ($)'],
+      ...db.quotations.map((q) => {
+        const { totalUsd: qTot } = computeTotals(hydrateDoc(q, db.settings.exchangeRate));
+        const paid = (q.payments || []).reduce((a, p) => a + (Number(p.amountUsd) || 0), 0);
+        return [
+          q.quoteNumber,
+          DOC_TYPE_LABELS[q.docType].ar,
+          STATUS_LABELS[q.status],
+          q.issueDate,
+          q.customerName,
+          q.customerPhone || '',
+          q.currency,
+          Number(qTot.toFixed(2)),
+          Number(paid.toFixed(2)),
+          Number(Math.max(0, qTot - paid).toFixed(2)),
+        ];
+      }),
+    ];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(quoteRows), 'Quotations');
+
+    const prodRows = [
+      ['الاسم عربي', 'الاسم إنجليزي', 'الماركة', 'الفئة', 'الكمية بالمخزون', 'حد التنبيه'],
+      ...(db.productLibrary || []).map((p) => [
+        p.nameAr,
+        p.nameEn || '',
+        p.brand,
+        p.category,
+        p.stockQty ?? '',
+        p.minStockQty ?? '',
+      ]),
+    ];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(prodRows), 'Products');
+
+    const warRows = [
+      ['رقم الشهادة', 'السيريال', 'الزبون', 'الهاتف', 'المنتج', 'تاريخ الشراء', 'تاريخ الانتهاء', 'الحالة'],
+      ...(db.warranties || []).map((w) => [
+        w.certNo,
+        w.serialNumber,
+        w.customerName,
+        w.customerPhone,
+        w.productName,
+        w.purchaseDate,
+        w.expiryDate,
+        w.status,
+      ]),
+    ];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(warRows), 'Warranties');
+
+    const delRows = [
+      ['رقم الفاتورة', 'الزبون', 'الهاتف', 'العنوان', 'التاريخ', 'المندوب', 'الحالة'],
+      ...(db.deliveries || []).map((d) => [
+        d.quoteNumber || '',
+        d.customerName,
+        d.customerPhone,
+        d.address,
+        d.deliveryDate,
+        d.driverOrTech,
+        d.status,
+      ]),
+    ];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(delRows), 'Deliveries');
+
+    const wsRows = [
+      ['رقم التذكرة', 'الزبون', 'الهاتف', 'الجهاز', 'المشكلة', 'التكلفة ($)', 'الحالة', 'تاريخ الاستلام'],
+      ...(db.workshopTickets || []).map((t) => [
+        t.ticketNo,
+        t.customerName,
+        t.customerPhone,
+        t.deviceName,
+        t.issueDescription,
+        t.costUsd,
+        t.status,
+        t.receivedDate,
+      ]),
+    ];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(wsRows), 'Workshop');
+
+    XLSX.writeFile(wb, `Jannah_Full_Archive_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    onNotify('تم تصدير أرشيف Excel الشامل (5 أوراق عمل)!', 'success');
   };
 
   const sendQuoteTelegram = async () => {
@@ -1065,7 +1148,7 @@ export function QuotationProMaxView({ db, onUpdateDb, onNotify }: QuotationProMa
       ctx.font = '600 14px "IBM Plex Mono", monospace';
       ctx.direction = 'ltr';
       ctx.fillText(
-        `JANAT AL-HARITH CO · ${db.settings.phone} · Developed by ${DEVELOPER_CREDIT.name} ${DEVELOPER_CREDIT.handle}`,
+        `JANAT AL-HARITH CO · ${db.settings.phone}`,
         W / 2,
         H - 28
       );
@@ -2008,16 +2091,88 @@ export function QuotationProMaxView({ db, onUpdateDb, onNotify }: QuotationProMa
                   <span className="font-bold text-cyan-700 dark:text-cyan-300">
                     متابعة موافقات الروابط التفاعلية ({db.quotations.filter((q) => q.shareToken).length})
                   </span>
-                  <button
-                    type="button"
-                    disabled={syncingApprovals}
-                    onClick={() => void handleSyncCloudApprovals()}
-                    className="inline-flex items-center gap-1 rounded-lg bg-cyan-600 px-2.5 py-1 text-[10.5px] font-bold text-white hover:bg-cyan-500 disabled:opacity-50"
-                  >
-                    <RefreshCw className={`h-3 w-3 ${syncingApprovals ? 'animate-spin' : ''}`} />
-                    <span>تحديث الموافقات</span>
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={exportFullArchiveExcel}
+                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[10.5px] font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600 hover:text-white transition"
+                      title="تصدير الفواتير والمنتجات والضمانات والتوصيل والورشة بملف Excel واحد"
+                    >
+                      <FileSpreadsheet className="h-3 w-3" />
+                      <span>Excel شامل</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={syncingApprovals}
+                      onClick={() => void handleSyncCloudApprovals()}
+                      className="inline-flex items-center gap-1 rounded-lg bg-cyan-600 px-2.5 py-1 text-[10.5px] font-bold text-white hover:bg-cyan-500 disabled:opacity-50"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${syncingApprovals ? 'animate-spin' : ''}`} />
+                      <span>تحديث</span>
+                    </button>
+                  </div>
                 </div>
+
+                {/* Real Monthly Revenue & Margin Estimator */}
+                {(() => {
+                  const thisMonth = new Date().toISOString().slice(0, 7);
+                  const monthDocs = db.quotations.filter(
+                    (q) => (q.issueDate || q.createdAt || '').startsWith(thisMonth) && (q.docType === 'invoice' || q.status === 'paid' || q.status === 'approved')
+                  );
+                  const monthRevenue = monthDocs.reduce((a, q) => a + computeTotals(hydrateDoc(q, db.settings.exchangeRate)).totalUsd, 0);
+                  const monthCollected = monthDocs.reduce((a, q) => a + (q.payments || []).reduce((s, p) => s + (Number(p.amountUsd) || 0), 0), 0);
+                  const estProfit = monthRevenue * (Math.max(0, Math.min(80, calcMarginPct)) / 100);
+                  const expiringSoon = (db.warranties || []).filter((w) => {
+                    if (w.status !== 'active' || !w.expiryDate) return false;
+                    const t = Date.parse(w.expiryDate);
+                    return Number.isFinite(t) && t >= Date.now() && t <= Date.now() + 30 * 86400000;
+                  });
+                  return (
+                    <div className="space-y-2.5">
+                      <div className="grid grid-cols-3 gap-2 text-[10.5px]">
+                        <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-bg)]/70 p-2.5">
+                          <div className="text-[var(--studio-muted)]">مبيعات الشهر ({monthDocs.length})</div>
+                          <div className="mt-0.5 font-mono-tech text-xs font-black text-emerald-500 tabular-nums">${monthRevenue.toFixed(0)}</div>
+                        </div>
+                        <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-bg)]/70 p-2.5">
+                          <div className="text-[var(--studio-muted)]">المحصّل فعلياً</div>
+                          <div className="mt-0.5 font-mono-tech text-xs font-black text-cyan-500 tabular-nums">${monthCollected.toFixed(0)}</div>
+                        </div>
+                        <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-bg)]/70 p-2.5">
+                          <div className="text-[var(--studio-muted)]">ربح تقديري ({calcMarginPct}%)</div>
+                          <div className="mt-0.5 font-mono-tech text-xs font-black text-amber-400 tabular-nums">${estProfit.toFixed(0)}</div>
+                        </div>
+                      </div>
+                      {expiringSoon.length > 0 && (
+                        <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-2.5 space-y-1.5 text-[10.5px]">
+                          <div className="font-bold text-amber-600 dark:text-amber-300 flex items-center gap-1.5">
+                            <ShieldCheck className="h-3.5 w-3.5" />
+                            <span>ضمانات تنتهي قريباً ({expiringSoon.length})</span>
+                          </div>
+                          {expiringSoon.slice(0, 4).map((w) => {
+                            const waPhone = (w.customerPhone || db.settings.whatsapp).replace(/\D/g, '');
+                            const msg = encodeURIComponent(
+                              `السلام عليكم أستاذ ${w.customerName}، نود تذكيركم بأن ضمان (${w.productName}) شهادة رقم ${w.certNo} سينتهي بتاريخ ${w.expiryDate}. يسعدنا فحصه وتجديد الصيانة في شركة ${db.settings.companyNameAr}.`
+                            );
+                            return (
+                              <div key={w.id} className="flex items-center justify-between gap-2 rounded-lg bg-[var(--studio-bg)]/60 px-2 py-1">
+                                <span className="truncate font-semibold">{w.customerName} · {w.expiryDate}</span>
+                                <a
+                                  href={`https://wa.me/${waPhone}?text=${msg}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="shrink-0 rounded bg-emerald-600 px-2 py-0.5 text-[9.5px] font-bold text-white hover:bg-emerald-500"
+                                >
+                                  تذكير واتساب
+                                </a>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {(() => {
                   const unpaidDocs = db.quotations
@@ -2456,10 +2611,6 @@ export function QuotationProMaxView({ db, onUpdateDb, onNotify }: QuotationProMa
                   <span className="font-mono-tech text-[9px] font-bold">{doc.quoteNumber}</span>
                 </div>
               )}
-            </div>
-
-            <div className="mt-4 border-t border-slate-400/15 pt-2 text-center font-mono-tech text-[9.5px] opacity-55" dir="ltr">
-              JANNAH AI CREATIVE STUDIO — ULTRA · Developed by {DEVELOPER_CREDIT.name} ({DEVELOPER_CREDIT.handle})
             </div>
           </div>
         </div>

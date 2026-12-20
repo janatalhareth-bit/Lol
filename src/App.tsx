@@ -400,6 +400,30 @@ export default function App() {
 
   const activeProject = db.projects.find((p) => p.id === db.activeProjectId) || db.projects[0];
 
+  const [pinnedIds, setPinnedIds] = useState<StudioSection[]>(() => {
+    try {
+      const raw = localStorage.getItem('jannah_pinned_tabs_v1');
+      const parsed = raw ? (JSON.parse(raw) as StudioSection[]) : null;
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed.slice(0, 6);
+    } catch {
+      // ignore storage errors
+    }
+    return ['editor', 'director', 'quotations', 'voice-lab', 'plugins'];
+  });
+
+  const togglePinSection = (id: StudioSection) => {
+    setPinnedIds((prev) => {
+      const exists = prev.includes(id);
+      const next = exists ? prev.filter((x) => x !== id) : [...prev.slice(-5), id];
+      try {
+        localStorage.setItem('jannah_pinned_tabs_v1', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
   const logActivity = useCallback((action: string, targetSection: StudioSection) => {
     const entry: ActivityLogItem = {
       id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
@@ -999,19 +1023,36 @@ export default function App() {
             <div className="mt-2 flex items-center gap-1 overflow-x-auto pb-0.5">
               {activeGroup.items.map((it) => {
                 const active = section === it.id;
+                const isPinned = pinnedIds.includes(it.id);
                 return (
-                  <button
-                    key={it.id}
-                    type="button"
-                    onClick={() => handleNavigate(it.id)}
-                    className={`studio-tab shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold whitespace-nowrap ${
-                      active
-                        ? 'studio-tab-active bg-[var(--studio-elevated)] text-[var(--laser-1)] dark:text-[var(--laser-2)] border border-[var(--studio-border-strong)]'
-                        : 'text-[var(--studio-muted)] hover:text-[var(--studio-text)] border border-transparent'
-                    }`}
-                  >
-                    {it.label}
-                  </button>
+                  <div key={it.id} className="group relative flex items-center shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleNavigate(it.id)}
+                      className={`studio-tab rounded-lg ps-2.5 pe-6 py-1.5 text-[11px] font-semibold whitespace-nowrap ${
+                        active
+                          ? 'studio-tab-active bg-[var(--studio-elevated)] text-[var(--laser-1)] dark:text-[var(--laser-2)] border border-[var(--studio-border-strong)]'
+                          : 'text-[var(--studio-muted)] hover:text-[var(--studio-text)] border border-transparent'
+                      }`}
+                    >
+                      {it.label}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        togglePinSection(it.id);
+                      }}
+                      title={isPinned ? 'إزالة من المفضلة' : 'تثبيت بالمفضلة السريعة'}
+                      className={`absolute end-1 top-1/2 -translate-y-1/2 p-0.5 rounded transition ${
+                        isPinned
+                          ? 'text-amber-400 opacity-100'
+                          : 'text-[var(--studio-muted)] opacity-0 group-hover:opacity-80 hover:text-amber-400'
+                      }`}
+                    >
+                      <Star className={`h-3 w-3 ${isPinned ? 'fill-amber-400' : ''}`} />
+                    </button>
+                  </div>
                 );
               })}
 
@@ -1039,6 +1080,37 @@ export default function App() {
                   <span>تنزيل ZIP</span>
                 </button>
               </div>
+            </div>
+          )}
+
+          {/* Pinned Favorites Quick-Access Strip */}
+          {pinnedIds.length > 0 && (
+            <div className="studio-pin-bar mt-1.5 flex items-center gap-1.5 overflow-x-auto pt-1.5 pb-0.5 text-[10.5px]">
+              <span className="inline-flex items-center gap-1 text-amber-400 font-bold shrink-0 pe-1">
+                <Star className="h-3 w-3 fill-amber-400" />
+                <span className="hidden sm:inline">المفضلة:</span>
+              </span>
+              {pinnedIds.map((pid) => {
+                const meta = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.id === pid);
+                if (!meta) return null;
+                const Icon = meta.icon;
+                const active = section === pid;
+                return (
+                  <button
+                    key={pid}
+                    type="button"
+                    onClick={() => handleNavigate(pid)}
+                    className={`studio-press inline-flex items-center gap-1 shrink-0 rounded-full border px-2.5 py-0.5 font-semibold transition whitespace-nowrap ${
+                      active
+                        ? 'border-[var(--laser-2)] bg-[var(--laser-1)] text-white shadow-sm'
+                        : 'border-[var(--studio-border)] bg-[var(--studio-surface)] text-[var(--studio-text)] hover:border-[var(--laser-2)]'
+                    }`}
+                  >
+                    <Icon className="h-3 w-3" />
+                    <span>{meta.label}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </header>
