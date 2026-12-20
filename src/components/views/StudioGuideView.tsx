@@ -124,6 +124,60 @@ export function StudioGuideView({ db, onUpdateDb, onNotify }: Props) {
       setCryptoBusy(false);
     }
   };
+  const [backupPassword, setBackupPassword] = useState('');
+  const [cryptoBusy, setCryptoBusy] = useState(false);
+
+  const handleEncryptedExport = async () => {
+    setCryptoBusy(true);
+    try {
+      await exportEncryptedBackup(db, backupPassword.trim());
+      onUpdateDb((prev) => ({
+        ...prev,
+        settings: { ...prev.settings, lastBackupAt: new Date().toISOString() },
+      }));
+      onNotify('تم تصدير النسخة المشفّرة AES-256 بصيغة (.jhb) بنجاح!', 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'تعذر تشفير النسخة الاحتياطية.', 'error');
+    } finally {
+      setCryptoBusy(false);
+    }
+  };
+
+  const handleEncryptedRestore = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setCryptoBusy(true);
+    try {
+      const incoming = await decryptBackupFile(file, backupPassword.trim());
+      const mergeById = <T extends { id: string }>(baseList: T[], addList?: T[]) => {
+        if (!Array.isArray(addList)) return baseList;
+        const seen = new Set(baseList.map((i) => i.id));
+        return [...addList.filter((i) => i && typeof i.id === 'string' && !seen.has(i.id)), ...baseList];
+      };
+      onUpdateDb((prev) => ({
+        ...prev,
+        productLibrary: mergeById(prev.productLibrary, incoming.productLibrary),
+        notes: mergeById(prev.notes, incoming.notes),
+        quotations: mergeById(prev.quotations, incoming.quotations),
+        customers: mergeById(prev.customers, incoming.customers),
+        socialPosts: mergeById(prev.socialPosts, incoming.socialPosts),
+        projects: mergeById(prev.projects, incoming.projects),
+        warranties: mergeById(prev.warranties ?? [], incoming.warranties),
+        customLuts: mergeById(prev.customLuts ?? [], incoming.customLuts),
+        deliveries: mergeById(prev.deliveries ?? [], incoming.deliveries),
+        workshopTickets: mergeById(prev.workshopTickets ?? [], incoming.workshopTickets),
+        bundles: mergeById(prev.bundles ?? [], incoming.bundles),
+        suppliers: mergeById(prev.suppliers ?? [], incoming.suppliers),
+        purchaseOrders: mergeById(prev.purchaseOrders ?? [], incoming.purchaseOrders),
+      }));
+      onNotify('تم فك تشفير النسخة (.jhb) ودمج بياناتك بنجاح!', 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'تعذر فك تشفير الملف.', 'error');
+    } finally {
+      setCryptoBusy(false);
+    }
+  };
 
   const runFullDiagnostics = async () => {
     setDiagLoading(true);
@@ -442,6 +496,88 @@ export function StudioGuideView({ db, onUpdateDb, onNotify }: Props) {
             </div>
           </div>
 
+          {/* Encrypted AES-256 Backup Card */}
+          <div className="studio-panel rounded-2xl p-5 space-y-3 border border-emerald-500/25">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <h3 className="flex items-center gap-2 text-sm font-black text-emerald-500">
+                  <Lock className="h-4 w-4" />
+                  النسخة الاحتياطية المشفّرة بكلمة سر (AES-GCM 256-bit)
+                </h3>
+                <p className="text-xs text-[var(--studio-muted)]">
+                  احمِ بيانات المبيعات والموردين والزبائن داخل ملف <code className="font-mono-tech">.jhb</code> مشفّر بالكامل داخل متصفحك — لا يخرج شيء للخادم.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <input
+                type="password"
+                value={backupPassword}
+                onChange={(e) => setBackupPassword(e.target.value)}
+                placeholder="كلمة مرور التشفير (4 أحرف فأكثر)..."
+                className="flex-1 min-w-[210px] rounded-xl border border-[var(--studio-border)] bg-[var(--studio-bg)] px-3 py-2 text-xs text-[var(--studio-text)]"
+              />
+              <button
+                type="button"
+                disabled={cryptoBusy}
+                onClick={() => void handleEncryptedExport()}
+                className="btn-laser inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold whitespace-nowrap disabled:opacity-50"
+              >
+                {cryptoBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Lock className="h-3.5 w-3.5" />}
+                تصدير مشفّر (.jhb)
+              </button>
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs font-bold text-emerald-500 hover:bg-emerald-500/20 whitespace-nowrap">
+                <Upload className="h-3.5 w-3.5" />
+                <span>فك تشفير واستعادة (.jhb)</span>
+                <input
+                  type="file"
+                  accept=".jhb,application/json"
+                  onChange={(e) => void handleEncryptedRestore(e)}
+                  disabled={cryptoBusy}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          </div>
+
+          {/* Step-by-Step Windows Terminal Commands */}
+          <div className="studio-panel rounded-2xl p-5 space-y-3">
+            <h3 className="flex items-center gap-2 text-xs font-black text-[var(--studio-text)]">
+              <Terminal className="h-4 w-4 text-cyan-500" />
+              أوامر التشغيل السريع على Windows (PowerShell / CMD)
+            </h3>
+            <div className="grid gap-2 md:grid-cols-2">
+              {[
+                { label: '1) تثبيت الحزم', cmd: 'npm install' },
+                { label: '2) إنشاء ملف الإعدادات', cmd: 'copy .env.example .env' },
+                { label: '3) تشغيل الاستوديو على المنفذ 3000', cmd: 'npm run dev' },
+                { label: '4) بناء نسخة الإنتاج', cmd: 'npm run build' },
+                { label: '5) تثبيت FFmpeg لتصدير MP4', cmd: 'winget install Gyan.FFmpeg' },
+                { label: '6) تشغيل ملف EXE تلقائياً', cmd: 'windows\\BUILD_WINDOWS_EXE.bat' },
+              ].map((step) => (
+                <div
+                  key={step.cmd}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[var(--studio-border)] bg-[var(--studio-bg)]/70 px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-bold text-[var(--studio-text)]">{step.label}</div>
+                    <code dir="ltr" className="font-mono-tech text-[11px] text-cyan-500 truncate block">
+                      {step.cmd}
+                    </code>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void copyCmd(step.cmd)}
+                    className="rounded-lg border border-[var(--studio-border)] p-1.5 text-[var(--studio-muted)] hover:text-[var(--studio-text)] shrink-0"
+                    title="نسخ الأمر"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
           {/* Folder Structure Table */}
           <div className="studio-panel rounded-2xl overflow-hidden">
             <div className="px-5 py-3 border-b border-[var(--studio-border)] text-xs font-black text-[var(--studio-text)]">
@@ -562,6 +698,14 @@ export function StudioGuideView({ db, onUpdateDb, onNotify }: Props) {
               <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-bg)]/60 p-3 space-y-1">
                 <div className="font-bold text-[var(--studio-text)]">واتساب ← عرض سعر وأوامر صوتية</div>
                 <p>في عروض الأسعار اضغط <strong>رسالة ← عرض</strong> لتحويل رسالة الزبون تلقائياً لبنود مسعّرة، واستخدم زر المايك بالشريط العلوي للتنقل بالأوامر الصوتية العربية، واسحب الترجمة مباشرة فوق شاشة المحرر.</p>
+              </div>
+              <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-bg)]/60 p-3 space-y-1">
+                <div className="font-bold text-[var(--studio-text)]">الموردين، ملصقات QR، وحاسبة الاستيراد</div>
+                <p>من تبويب <strong>المبيعات ← الموردين والباركود والاستيراد</strong> سجّل أوامر الشراء (تُضاف الكمية تلقائياً للمخزن عند الاستلام)، اطبع ملصقات QR للرفوف والكراتين، واحسب الكلفة الواصلة مع سعر البيع المقترح.</p>
+              </div>
+              <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-bg)]/60 p-3 space-y-1">
+                <div className="font-bold text-[var(--studio-text)]">الأغلفة، توحيد الصور، OCR الطلبات والتفاوض</div>
+                <p>من تبويب <strong>التصميم ← الأغلفة والصور وOCR والتفاوض</strong> صمم أغلفة Reels مع معاينة شبكة إنستغرام، وحّد خلفيات صور منتجاتك دفعة واحدة، واقرأ صور الفواتير والطلبات لإرسالها مباشرة إلى عروض الأسعار.</p>
               </div>
               <div className="rounded-xl border border-[var(--studio-border)] bg-[var(--studio-bg)]/60 p-3 space-y-1">
                 <div className="font-bold text-[var(--studio-text)]">الموردين، ملصقات QR، وحاسبة الاستيراد</div>

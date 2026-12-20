@@ -72,6 +72,12 @@ const SupplyHubView = lazy(() =>
 const CreativeSuiteProView = lazy(() =>
   import('./components/views/CreativeSuiteProView').then((m) => ({ default: m.CreativeSuiteProView }))
 );
+const SupplyHubView = lazy(() =>
+  import('./components/views/SupplyHubView').then((m) => ({ default: m.SupplyHubView }))
+);
+const CreativeSuiteProView = lazy(() =>
+  import('./components/views/CreativeSuiteProView').then((m) => ({ default: m.CreativeSuiteProView }))
+);
 
 const AdLabView = lazy(() => import('./components/views/AdLabView').then((m) => ({ default: m.AdLabView })));
 const AiAssistantsView = lazy(() =>
@@ -1192,6 +1198,12 @@ export default function App() {
           )}
           {section === 'operations' && (
             <OperationsHubView db={db} onUpdateDb={setDb} onNavigate={handleNavigate} onNotify={notify} />
+          )}
+          {section === 'supply' && (
+            <SupplyHubView db={db} onUpdateDb={setDb} onNotify={notify} />
+          )}
+          {section === 'creative-suite' && (
+            <CreativeSuiteProView db={db} onUpdateDb={setDb} onNavigate={handleNavigate} onNotify={notify} />
           )}
           {section === 'supply' && (
             <SupplyHubView db={db} onUpdateDb={setDb} onNotify={notify} />
